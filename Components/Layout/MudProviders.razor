@@ -1,11 +1,9 @@
-@* MudBlazor's popover/dialog/snackbar/theme providers, scoped per interactive page rather than the
-   shared MainLayout. App.razor deliberately has no ambient @rendermode on <Routes /> (Login.razor needs
-   to stay static SSR so SignInManager can write the auth cookie), so this app uses PER-PAGE
-   interactivity instead of one global interactive boundary. MudBlazor requires these providers to
-   render within that SAME per-page boundary - a copy sitting in the (non-interactive-by-default)
-   MainLayout doesn't count, and popovers/snackbars/dialogs silently do nothing without it.
-   Include <MudProviders /> once at the top of every page that declares @rendermode InteractiveServer
-   and uses any of Snackbar/Dialog/popover-based components (MudSelect, MudMenu, MudDatePicker, ...). *@
+@* MudBlazor's popover/dialog/snackbar/theme providers, once for the whole app: MainLayout includes this with
+   @rendermode InteractiveServer. App.razor deliberately has no ambient @rendermode on <Routes /> (Login.razor needs
+   to stay static SSR so SignInManager can write the auth cookie), so the interactive pages, the header's New trade
+   button and these providers are each interactive on their own. They all run in the same circuit and so share the
+   dialog, popover and snackbar services, which is how a page's dialogs and dropdowns show up here.
+   Don't include it in a page as well: every dropdown and dialog would be rendered twice. *@
 <MudThemeProvider Theme="TradingTools.Blazor.Theme.AppTheme.Theme" IsDarkMode="true" />
 <MudPopoverProvider />
 <MudDialogProvider />

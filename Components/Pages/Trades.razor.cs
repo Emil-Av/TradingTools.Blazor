@@ -32,7 +32,7 @@ namespace TradingTools.Blazor.Components.Pages
         [Inject] private IReviewService ReviewService { get; set; } = default!;
         [Inject] private ITradeScreenshotService ScreenshotService { get; set; } = default!;
 
-        /// <summary>Opens this trade directly, e.g. from the Data check page (/trades?tradeId=123).</summary>
+        /// <summary>Opens this trade directly, e.g. from a row of the dashboard or the history (/trades?tradeId=123).</summary>
         [SupplyParameterFromQuery] public int? TradeId { get; set; }
 
         /// <summary>Opens this sample size (e.g. from the Reviews page: /trades?sampleSizeId=12&review=First).</summary>
@@ -231,8 +231,46 @@ namespace TradingTools.Blazor.Components.Pages
 
         protected override async Task OnInitializedAsync()
         {
-            _spreads = await SettingsService.GetSpreadsAsync();
+            _openedLink = Link;
+            ValidationMonitor.Changed += OnValidationChanged;
 
+            _spreads = await SettingsService.GetSpreadsAsync();
+            await OpenLinkAsync();
+        }
+
+        /// <summary>What the address asks for: a trade, or a sample size and its review.</summary>
+        private (int? TradeId, int? SampleSizeId, string? Review) Link => (TradeId, SampleSizeId, Review);
+
+        private (int?, int?, string?) _openedLink;
+
+        /// <summary>
+        /// The page is already open and the address changes, e.g. a new trade was saved from the header's dialog: it stays
+        /// the same page (no OnInitialized), so the trade is opened here. The filter is cleared - it may not match.
+        /// </summary>
+        protected override async Task OnParametersSetAsync()
+        {
+            if (Link == _openedLink) return;
+            _openedLink = Link;
+            if (TradeId is null && SampleSizeId is null) return;
+
+            _loading = true;
+            _filter = null;
+            _filterAll = false;
+            _filterFrom = null;
+            _filterTo = null;
+            _filterSymbol = null;
+            _filterOutcome = null;
+            _activeTab = 0;
+            await OpenLinkAsync();
+        }
+
+        /// <summary>Which trade is the most recent one (see <see cref="CurrentIsMostRecentTrade"/>) is only known once the check after a save is done.</summary>
+        private void OnValidationChanged() => _ = InvokeAsync(StateHasChanged);
+
+        public void Dispose() => ValidationMonitor.Changed -= OnValidationChanged;
+
+        private async Task OpenLinkAsync()
+        {
             if (TradeId is { } tradeId && await TradesService.GetSampleSizeIdOfTradeAsync(tradeId) is { } sampleSizeId)
             {
                 _vm = await TradesService.LoadSampleSizeNumberAsync(sampleSizeId);
@@ -625,7 +663,7 @@ namespace TradingTools.Blazor.Components.Pages
             _saving = true;
             try
             {
-                // Uploaded, saved and shown by date, the oldest first - like on the New Trade page (they follow the screenshots already there).
+                // Uploaded, saved and shown by date, the oldest first - like in the New trade dialog (they follow the screenshots already there).
                 var files = ScreenshotOrder.OldestFirst(e.GetMultipleFiles(20));
                 var formFiles = await Task.WhenAll(files.Select(f => BrowserFileFormFile.CreateAsync(f, MaxFileSizeBytes)));
                 var trade = CurrentBase;

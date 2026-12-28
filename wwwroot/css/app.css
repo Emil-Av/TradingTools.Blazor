@@ -213,12 +213,13 @@ a:hover {
     color: var(--app-spine-text);
     background: color-mix(in srgb, var(--app-spine) 88%, var(--app-bg));
 }
-/* On the New trade page itself the header button reads as "you are here". */
-.app-btn-primary.active {
-    background: transparent;
-    color: var(--app-text-primary);
-    box-shadow: inset 0 0 0 1px var(--app-text-primary);
-}
+
+/* The New trade dialog: the page's own background, so its cards look like the cards of a page. */
+.app-new-trade { background-color: var(--app-bg); border: 1px solid var(--app-border); }
+.app-new-trade .mud-dialog-title { padding: 24px 24px 18px; }
+.app-new-trade .app-page-title { font-size: clamp(28px, 4vw, 40px); padding-right: 40px; }
+.app-new-trade-content { display: flex; flex-direction: column; gap: 20px; padding: 2px 24px 20px; }
+.app-new-trade .app-new-trade-actions { padding: 14px 24px; gap: 10px; border-top: 1px solid var(--app-border); }
 
 .app-content {
     padding-block: 30px 40px;

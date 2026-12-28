@@ -72,7 +72,8 @@ namespace TradingTools.Blazor.Components.Pages
         private TomTrade? CurrentTrade =>
             _stream is { Trades.Count: > 0 } stream ? stream.Trades[Math.Clamp(_tradeIndex, 0, stream.Trades.Count - 1)] : null;
 
-        private bool HasUnsavedChanges => TomService.HasUnsavedChanges;
+        // Not while loading: the page renders meanwhile, and what is being loaded can't be looked through at the same time.
+        private bool HasUnsavedChanges => !_loading && TomService.HasUnsavedChanges;
 
         protected override async Task OnInitializedAsync()
         {

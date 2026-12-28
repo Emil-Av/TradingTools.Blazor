@@ -60,9 +60,7 @@
     </nav>
 
     <div class="app-header-actions">
-        @* A real link rather than a click handler: the layout is static, and a Blazor handler does
-           nothing without an active circuit. *@
-        <NavLink href="new-trade" class="app-btn-primary">New trade</NavLink>
+        <NewTradeButton @rendermode="InteractiveServer" />
         <details class="app-account-menu">
             <summary class="app-avatar" title="Account menu">EA</summary>
             <div class="app-account-menu-panel">
