@@ -26,8 +26,7 @@ namespace TradingTools.Blazor.Components.Pages
         [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
 
         /// <summary>
-        /// Only the X closes it, so what was filled in isn't lost by accident: not a click beside it, and not Escape, which
-        /// is also how an open dropdown is closed.
+        /// The X and a click beside it close it. Escape doesn't: that is also how an open dropdown is closed.
         /// </summary>
         public static readonly DialogOptions Options = new()
         {
@@ -35,7 +34,7 @@ namespace TradingTools.Blazor.Components.Pages
             FullWidth = true,
             CloseButton = true,
             CloseOnEscapeKey = false,
-            BackdropClick = false
+            BackdropClick = true
         };
 
         private const long MaxFileSizeBytes = 10 * 1024 * 1024;
@@ -147,7 +146,7 @@ namespace TradingTools.Blazor.Components.Pages
             try
             {
                 // Closing the dialog now would take away the inputs the screenshots are still being read from.
-                await Dialog.SetOptionsAsync(Options with { CloseButton = false });
+                await Dialog.SetOptionsAsync(Options with { CloseButton = false, BackdropClick = false });
 
                 var vm = new NewTradeVM { SampleSizeViewData = _sizeData };
                 trade = _sizeData.Strategy switch
