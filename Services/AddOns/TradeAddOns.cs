@@ -22,9 +22,15 @@ namespace TradingTools.Blazor.Services.AddOns
         /// <summary>
         /// A new add-on for the form: the exit price starts as the trade's own exit (the usual case,
         /// where the whole position is closed at once) with the P&amp;L left to be worked out once the
-        /// entry is typed.
+        /// entry is typed. The volume starts as that of the position before it: the trade's own for the first
+        /// add-on, the previous add-on's for every further one.
         /// </summary>
-        public static TradeAddOn NewFor(BaseTrade trade) => new() { BaseTradeId = trade.Id, ExitPrice = trade.ExitPrice };
+        public static TradeAddOn NewFor(BaseTrade trade) => new()
+        {
+            BaseTradeId = trade.Id,
+            ExitPrice = trade.ExitPrice,
+            Volume = trade.AddOns.Count > 0 ? trade.AddOns[^1].Volume : trade.Amount
+        };
 
         /// <summary>
         /// The add-on's own outcome, worked out from its entry and exit and the trade's direction - never

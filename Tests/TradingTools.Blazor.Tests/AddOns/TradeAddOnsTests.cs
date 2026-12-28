@@ -92,5 +92,23 @@ namespace TradingTools.Blazor.Tests.AddOns
 
             addOn.Should().BeEquivalentTo(new { Id = 0, BaseTradeId = 42, ExitPrice = 7692.0, EntryPrice = (double?)null, Volume = (double?)null, PnL = (double?)null });
         }
+
+        [Fact]
+        public void The_first_add_on_starts_with_the_trades_volume() =>
+            TradeAddOns.NewFor(new SRS { Amount = 1.5 }).Volume.Should().Be(1.5);
+
+        [Fact]
+        public void Every_further_add_on_starts_with_the_volume_of_the_one_before_it()
+        {
+            var trade = new SRS { Amount = 1.5 };
+
+            trade.AddOns.Add(TradeAddOns.NewFor(trade));
+            trade.AddOns[0].Volume = 0.5; // changed by hand after it was added
+            trade.AddOns.Add(TradeAddOns.NewFor(trade));
+            trade.AddOns[1].Volume = 2;
+            trade.AddOns.Add(TradeAddOns.NewFor(trade));
+
+            trade.AddOns.Select(a => a.Volume).Should().Equal(0.5, 2, 2);
+        }
     }
 }

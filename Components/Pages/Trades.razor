@@ -1,9 +1,10 @@
 @page "/trades"
 @rendermode InteractiveServer
+@implements IDisposable
 @using TradingTools.Blazor.Services.AddOns
 @using TradingTools.Blazor.Services.Dashboard
-
-<MudProviders />
+@using TradingTools.Blazor.Services.Reviews
+@using TradingTools.Blazor.Services.Screenshots
 
 <PageTitle>Trades</PageTitle>
 
@@ -11,9 +12,64 @@
 
 <TopBar Title="Trades" />
 
+@* The filter: all parts apply together, to the trades of the selected strategy, account and timeframe, across
+   their sample sizes. The period is "All" or From / To. *@
+@if (_vm is not null)
+{
+    <div class="app-card app-trades-range">
+        <MudButton Variant="@(_filterAll ? Variant.Filled : Variant.Outlined)" Color="@(_filterAll ? Color.Primary : Color.Default)" Size="Size.Small"
+                   OnClick="ToggleAllDatesAsync" Disabled="_loading" title="Every trade, whatever its date">All</MudButton>
+        <div class="app-trades-range-date">
+            <MudDatePicker Culture="AppCulture.DatePicker" Margin="Margin.Dense" Label="From" Variant="Variant.Outlined" Clearable="true"
+                           Date="_filterFrom" DateChanged="SetFilterFromAsync" />
+        </div>
+        <div class="app-trades-range-date">
+            <MudDatePicker Culture="AppCulture.DatePicker" Margin="Margin.Dense" Label="To" Variant="Variant.Outlined" Clearable="true"
+                           Date="_filterTo" DateChanged="SetFilterToAsync" />
+        </div>
+        <div class="app-trades-range-choice">
+            <MudSelect T="ESymbol?" Margin="Margin.Dense" Label="Symbol" Value="_filterSymbol" ValueChanged="SetFilterSymbolAsync" Variant="Variant.Outlined">
+                <MudSelectItem T="ESymbol?" Value="@((ESymbol?)null)">All symbols</MudSelectItem>
+                @foreach (var s in Enum.GetValues<ESymbol>())
+                {
+                    <MudSelectItem T="ESymbol?" Value="@((ESymbol?)s)">@MyEnumConverter.SymbolFromEnum(s)</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+        <div class="app-trades-range-choice">
+            <MudSelect T="EOutcome?" Margin="Margin.Dense" Label="Result" Value="_filterOutcome" ValueChanged="SetFilterOutcomeAsync" Variant="Variant.Outlined">
+                <MudSelectItem T="EOutcome?" Value="@((EOutcome?)null)">All results</MudSelectItem>
+                <MudSelectItem T="EOutcome?" Value="@((EOutcome?)EOutcome.Win)">Wins only</MudSelectItem>
+                <MudSelectItem T="EOutcome?" Value="@((EOutcome?)EOutcome.Loss)">Losses only</MudSelectItem>
+                <MudSelectItem T="EOutcome?" Value="@((EOutcome?)EOutcome.Breakeven)">Breakevens only</MudSelectItem>
+            </MudSelect>
+        </div>
+        @if (_filter is { IsSet: true } filter)
+        {
+            <span class="app-trades-range-info">
+                @(filter.IsBackwards ? "From is after To" : $"{_vm.AllTradesInSampleSize.Count} {(_vm.AllTradesInSampleSize.Count == 1 ? "trade" : "trades")} · {filter.Describe()} · across sample sizes")
+            </span>
+            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearFilterAsync" Disabled="_loading">Clear filters</MudButton>
+        }
+        else
+        {
+            <span class="app-trades-range-info">Pick All or dates, a symbol, a result - or any mix - to go through those trades, whatever sample size they are in.</span>
+        }
+    </div>
+}
+
 @if (_loading)
 {
     <MudProgressLinear Indeterminate="true" Color="Color.Success" />
+}
+else if (_vm is not null && Filtering && CurrentTradeObj is null)
+{
+    <div class="app-card" style="padding:48px; text-align:center;">
+        <MudText Typo="Typo.h6">No trades match the filters</MudText>
+        <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary); margin-top:6px;">
+            @MyEnumConverter.StrategyFromEnum(_vm.CurrentSampleSize.Strategy) · @MyEnumConverter.TimeFrameFromEnum(_vm.CurrentSampleSize.TimeFrame) · @MyEnumConverter.TradeTypeFromEnum(_vm.CurrentSampleSize.SampleSizeType) has no trades for @_filter!.Describe().
+        </MudText>
+    </div>
 }
 else if (_vm is null || CurrentTradeObj is null)
 {
@@ -69,31 +125,71 @@ else
     <div style="display:flex; flex-direction:column; gap:20px;">
 
         <div class="app-card" style="width:100%; padding:16px; display:flex; flex-direction:column; gap:12px;">
-            @if (CurrentBase!.ScreenshotsUrls is { Count: > 0 } urls)
-            {
-                @* The whole screenshot is always shown, never cropped: it fills the width at its own proportions,
-                   and is scaled down (contain) when that would be taller than 78% of the window. A fixed-size box
-                   with object-fit:cover cropped it whenever the window's shape differed from the screenshot's. *@
-                @* data-fullscreen: the whole box (image, buttons, counter) goes full screen (wwwroot/js/fullscreen.js), so
-                   the previous/next buttons - Blazor handlers - stay clickable, and the arrow keys press them. *@
-                <div class="app-carousel" data-fullscreen>
-                    <img class="app-carousel-img" src="@("/" + urls[_screenshotIndex])" alt="Screenshot @(_screenshotIndex + 1) of @urls.Count" />
-                    <button type="button" class="app-carousel-btn app-carousel-fs" onclick="appFullscreen.toggle(this)" title="Full screen (Esc to close)" aria-label="Toggle full screen">
-                        <svg class="app-fs-enter" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-                        <svg class="app-fs-exit" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
+            @* The whole screenshot is always shown, never cropped: it fills the width at its own proportions,
+               and is scaled down (contain) when that would be taller than 78% of the window. A fixed-size box
+               with object-fit:cover cropped it whenever the window's shape differed from the screenshot's. *@
+            @* data-fullscreen: the whole box (image, buttons, counter) goes full screen (wwwroot/js/fullscreen.js), so
+               the previous/next buttons - Blazor handlers - stay clickable, and the arrow keys press them.
+               The box is always there, also for a trade without screenshots: going through the trades in full screen
+               must never take it off the page, or the browser leaves full screen. Its class never changes either: the
+               CSS fallback for full screen adds is-maximized to it, and a re-rendered class would drop that. *@
+            @{ var shots = CurrentBase!.Screenshots; }
+            <div class="app-carousel" data-fullscreen>
+                @if (shots.Count > 0)
+                {
+                    <img class="app-carousel-img" src="@TradeScreenshots.Url(shots[Math.Min(_screenshotIndex, shots.Count - 1)])" alt="Screenshot @(_screenshotIndex + 1) of @shots.Count" />
+                }
+                else
+                {
+                    <div class="app-carousel-none">No screenshots for this trade.</div>
+                }
+                <button type="button" class="app-carousel-btn app-carousel-fs" onclick="appFullscreen.toggle(this)" title="Full screen (Esc to close)" aria-label="Toggle full screen">
+                    <svg class="app-fs-enter" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+                    <svg class="app-fs-exit" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
+                </button>
+                @if (shots.Count > 0)
+                {
+                    @* Not shown in full screen: its confirmation dialog would open behind the full-screen box. *@
+                    <button type="button" class="app-carousel-btn app-carousel-del" title="Delete this screenshot" aria-label="Delete this screenshot" disabled="@_saving" @onclick="ConfirmDeleteScreenshotAsync">
+                        <MudIcon Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" />
                     </button>
-                    @if (urls.Count > 1)
-                    {
-                        <button class="app-carousel-btn" style="left:14px;" data-fullscreen-prev aria-label="Previous screenshot" @onclick="PrevScreenshot"><MudIcon Icon="@Icons.Material.Filled.ChevronLeft" /></button>
-                        <button class="app-carousel-btn" style="right:14px;" data-fullscreen-next aria-label="Next screenshot" @onclick="NextScreenshot"><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></button>
-                        <div style="position:absolute; bottom:10px; left:0; right:0; text-align:center; color:white; font-size:11px; text-shadow:0 1px 2px black;">@(_screenshotIndex + 1) / @urls.Count</div>
-                    }
+                }
+                @if (shots.Count > 1)
+                {
+                    <button class="app-carousel-btn" style="left:14px;" data-fullscreen-prev aria-label="Previous screenshot" @onclick="PrevScreenshot"><MudIcon Icon="@Icons.Material.Filled.ChevronLeft" /></button>
+                    <button class="app-carousel-btn" style="right:14px;" data-fullscreen-next aria-label="Next screenshot" @onclick="NextScreenshot"><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></button>
+                    <div class="app-carousel-count">@(_screenshotIndex + 1) / @shots.Count</div>
+                }
+
+                @* Full screen only: go through the trades and the sample sizes (↑ / ↓ for the trades), and the result. *@
+                <div class="app-fs-only app-fs-nav">
+                    <div class="app-fs-nav-group">
+                        <span class="app-fs-nav-label">Trade</span>
+                        <button type="button" data-fullscreen-prev-trade aria-label="Previous trade" disabled="@(PrevTradeStep is null || _browsing)" @onclick="BrowsePrevTradeAsync"><MudIcon Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" /></button>
+                        <span class="app-fs-nav-value">@(_tradeIndex + 1) / @_vm.AllTradesInSampleSize.Count</span>
+                        <button type="button" data-fullscreen-next-trade aria-label="Next trade" disabled="@(NextTradeStep is null || _browsing)" @onclick="BrowseNextTradeAsync"><MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" /></button>
+                    </div>
+                    <div class="app-fs-nav-group">
+                        <span class="app-fs-nav-label">Sample size</span>
+                        <button type="button" aria-label="Previous sample size" disabled="@(PrevSampleSizeStep is null || _browsing)" @onclick="BrowsePrevSampleSizeAsync"><MudIcon Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small" /></button>
+                        <span class="app-fs-nav-value">@(SampleSizePosition + 1) / @_vm.SampleSizes.Count</span>
+                        <button type="button" aria-label="Next sample size" disabled="@(NextSampleSizeStep is null || _browsing)" @onclick="BrowseNextSampleSizeAsync"><MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" /></button>
+                    </div>
                 </div>
-            }
-            else
-            {
-                <div style="padding:48px; text-align:center; color:var(--app-text-secondary);">No screenshots for this trade.</div>
-            }
+                @if (CurrentBadge is { } badge)
+                {
+                    <div class="app-fs-only app-fs-result">
+                        <span class="app-fs-result-outcome @badge.ToneClass">@badge.Outcome</span>
+                        @if (badge.Points is not null || badge.Euro is not null)
+                        {
+                            <span class="app-fs-result-numbers @badge.ToneClass">
+                                @badge.Points@(badge.Points is not null && badge.Euro is not null ? " · " : "")@badge.Euro
+                            </span>
+                        }
+                        <span class="app-fs-result-meta">@CurrentBase.Date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) · @(string.IsNullOrWhiteSpace(CurrentBase.Symbol) ? "—" : CurrentBase.Symbol)</span>
+                    </div>
+                }
+            </div>
         </div>
 
         <div class="app-card" style="width:100%; display:flex; flex-direction:column;">
@@ -137,13 +233,9 @@ else
                         <MudItem xs="12" sm="6" md="4"><MudNumericField Margin="Margin.Dense" T="double?" @bind-Value="CurrentBase.Amount" @bind-Value:after="RecalculateOutcome" Label="Amount" Variant="Variant.Outlined"
                                                                          Error="@(IssueFor(nameof(BaseTrade.Amount)) is not null)" ErrorText="@IssueFor(nameof(BaseTrade.Amount))" /></MudItem>
                         <MudItem xs="12" sm="6" md="4">
-                            <MudSelect Margin="Margin.Dense" T="EOutcome" @bind-Value="CurrentBase.Outcome" Label="Outcome" Variant="Variant.Outlined"
-                                       Error="@(IssueFor(nameof(BaseTrade.Outcome)) is not null)" ErrorText="@IssueFor(nameof(BaseTrade.Outcome))">
-                                @foreach (var o in Enum.GetValues<EOutcome>())
-                                {
-                                    <MudSelectItem Value="@o">@o</MudSelectItem>
-                                }
-                            </MudSelect>
+                            @* Read-only, like an add-on's: set from the prices and direction (the net result with add-ons). *@
+                            <AddOnOutcome Dense="true" Outcome="DeterminedOutcome"
+                                          Hint="@(CurrentBase.AddOns.Count > 0 ? "Set automatically from the net result of the main position and its add-ons" : null)" />
                         </MudItem>
                         <MudItem xs="12" sm="6" md="4">
                             <MudSelect Margin="Margin.Dense" T="ETradeRating" @bind-Value="CurrentBase.TradeRating" Label="Rating" Variant="Variant.Outlined">
@@ -295,14 +387,30 @@ else
                     </MudGrid>
                 </MudTabPanel>
 
-                <MudTabPanel Text="Journal">
+                @* Each editor is keyed by its trade (and the review editors by their review): Radzen's editor keeps showing the
+                   previous content when the next value is empty, so without a key the text of one trade showed up in the next. *@
+                @* A green dot while the journal has text in any of its four fields (the blue dot of the Review tab means
+                   something else: a review is pending). *@
+                <MudTabPanel Text="Journal" BadgeDot="@JournalHasText" Class="app-tab-filled" ToolTip="@(JournalHasText ? "This trade has journal text" : null)">
                     @if (CurrentBase.Journal is { } journal)
                     {
                         <MudExpansionPanels MultiExpansion="true" Elevation="0" Class="app-expansion">
-                            <MudExpansionPanel Text="Pre"><RichTextEditor @bind-Value="journal.Pre" /></MudExpansionPanel>
-                            <MudExpansionPanel Text="During"><RichTextEditor @bind-Value="journal.During" /></MudExpansionPanel>
-                            <MudExpansionPanel Text="Exit"><RichTextEditor @bind-Value="journal.Exit" /></MudExpansionPanel>
-                            <MudExpansionPanel Text="Post"><RichTextEditor @bind-Value="journal.Post" /></MudExpansionPanel>
+                            <MudExpansionPanel>
+                                <TitleContent>@JournalTitle("Pre", journal.Pre)</TitleContent>
+                                <ChildContent><RichTextEditor @key="@($"pre-{CurrentBase.Id}")" @bind-Value="journal.Pre" /></ChildContent>
+                            </MudExpansionPanel>
+                            <MudExpansionPanel>
+                                <TitleContent>@JournalTitle("During", journal.During)</TitleContent>
+                                <ChildContent><RichTextEditor @key="@($"during-{CurrentBase.Id}")" @bind-Value="journal.During" /></ChildContent>
+                            </MudExpansionPanel>
+                            <MudExpansionPanel>
+                                <TitleContent>@JournalTitle("Exit", journal.Exit)</TitleContent>
+                                <ChildContent><RichTextEditor @key="@($"exit-{CurrentBase.Id}")" @bind-Value="journal.Exit" /></ChildContent>
+                            </MudExpansionPanel>
+                            <MudExpansionPanel>
+                                <TitleContent>@JournalTitle("Post", journal.Post)</TitleContent>
+                                <ChildContent><RichTextEditor @key="@($"post-{CurrentBase.Id}")" @bind-Value="journal.Post" /></ChildContent>
+                            </MudExpansionPanel>
                         </MudExpansionPanels>
                     }
                     else
@@ -311,15 +419,31 @@ else
                     }
                 </MudTabPanel>
 
-                <MudTabPanel Text="Review">
+                @* A blue dot while a review of this sample size is due (it stays due until it has text). *@
+                <MudTabPanel Text="Review" BadgeDot="@(_dueReview is { Reviews.Count: > 0 })" BadgeColor="Color.Info" ToolTip="@(_dueReview is { Reviews.Count: > 0 } ? "A review is ready" : null)">
                     @if (_vm.CurrentSampleSize.Review is { } review)
                     {
                         <MudExpansionPanels MultiExpansion="true" Elevation="0" Class="app-expansion">
-                            <MudExpansionPanel Text="First"><RichTextEditor @bind-Value="review.First" /></MudExpansionPanel>
-                            <MudExpansionPanel Text="Second"><RichTextEditor @bind-Value="review.Second" /></MudExpansionPanel>
-                            <MudExpansionPanel Text="Third"><RichTextEditor @bind-Value="review.Third" /></MudExpansionPanel>
-                            <MudExpansionPanel Text="Forth"><RichTextEditor @bind-Value="review.Forth" /></MudExpansionPanel>
-                            <MudExpansionPanel Text="Summary"><RichTextEditor @bind-Value="review.Summary" /></MudExpansionPanel>
+                            @* A review of every 5 trades, then one for the whole sample size. The one that is to be done is open. *@
+                            @foreach (var kind in ReviewSchedule.All)
+                            {
+                                var current = kind;
+                                <MudExpansionPanel Expanded="_openReviews.Contains(current)" ExpandedChanged="@(open => SetReviewOpen(current, open))">
+                                    <TitleContent>
+                                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                                            <span>@(current == ReviewKind.Summary ? "Summary" : current.ToString())</span>
+                                            <span style="font-size:11.5px; color:var(--app-text-secondary);">@ReviewSchedule.Covers(current)</span>
+                                            @if (IsDue(current))
+                                            {
+                                                <span class="app-chip app-chip-green">To do</span>
+                                            }
+                                        </div>
+                                    </TitleContent>
+                                    <ChildContent>
+                                        <RichTextEditor @key="@($"review-{review.Id}-{current}")" Value="@ReviewSchedule.TextOf(review, current)" ValueChanged="@(text => ReviewSchedule.SetText(review, current, text))" />
+                                    </ChildContent>
+                                </MudExpansionPanel>
+                            }
                         </MudExpansionPanels>
                     }
                     else

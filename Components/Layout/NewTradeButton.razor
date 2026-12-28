@@ -1,0 +1,25 @@
+@using TradingTools.Blazor.Components.Pages
+@inject IDialogService DialogService
+@* The header's New trade button. The header is static, so this is an interactive part of its own (NavMenu.razor gives it
+   its render mode); the dialog itself shows in the layout's dialog provider (MudProviders.razor). *@
+<button type="button" class="app-btn-primary" aria-haspopup="dialog" @onclick="OpenAsync">New trade</button>
+
+@code {
+    private bool _open;
+
+    private async Task OpenAsync()
+    {
+        // Never two on top of each other, e.g. after a double click: set before anything is awaited.
+        if (_open) return;
+        _open = true;
+        try
+        {
+            var dialog = await DialogService.ShowAsync<NewTradeDialog>("Log a new trade", NewTradeDialog.Options);
+            await dialog.Result;
+        }
+        finally
+        {
+            _open = false;
+        }
+    }
+}

@@ -12,6 +12,8 @@ using SharedEnums.Enums;
 using TradingTools.Blazor.Services;
 using TradingTools.Blazor.Services.AddOns;
 using TradingTools.Blazor.Services.Calculation;
+using TradingTools.Blazor.Services.Reviews;
+using TradingTools.Blazor.Services.Screenshots;
 using TradingTools.Blazor.Services.Settings;
 using TradingTools.Blazor.Services.Interfaces;
 using TradingTools.Blazor.Services.Validation;
@@ -27,9 +29,17 @@ namespace TradingTools.Blazor.Components.Pages
         [Inject] private IJSRuntime JS { get; set; } = default!;
         [Inject] private ITradeValidationMonitor ValidationMonitor { get; set; } = default!;
         [Inject] private ISettingsService SettingsService { get; set; } = default!;
+        [Inject] private IReviewService ReviewService { get; set; } = default!;
+        [Inject] private ITradeScreenshotService ScreenshotService { get; set; } = default!;
 
-        /// <summary>Opens this trade directly, e.g. from the Data check page (/trades?tradeId=123).</summary>
+        /// <summary>Opens this trade directly, e.g. from a row of the dashboard or the history (/trades?tradeId=123).</summary>
         [SupplyParameterFromQuery] public int? TradeId { get; set; }
+
+        /// <summary>Opens this sample size (e.g. from the Reviews page: /trades?sampleSizeId=12&review=First).</summary>
+        [SupplyParameterFromQuery] public int? SampleSizeId { get; set; }
+
+        /// <summary>With <see cref="SampleSizeId"/>: the review to open, e.g. "First" or "Summary" (the Review tab opens).</summary>
+        [SupplyParameterFromQuery] public string? Review { get; set; }
 
         private const long MaxFileSizeBytes = 10 * 1024 * 1024;
 
@@ -56,7 +66,9 @@ namespace TradingTools.Blazor.Components.Pages
                 : null;
             set
             {
-                if (CurrentBase is not null && value is not null) CurrentBase.Symbol = value.ToString();
+                if (CurrentBase is null || value is null) return;
+                CurrentBase.Symbol = value.ToString();
+                RecalculateOutcome(); // the spread depends on the symbol, and with add-ons it decides the outcome
             }
         }
 
@@ -119,14 +131,20 @@ namespace TradingTools.Blazor.Components.Pages
         private TradeNetResult? CurrentNet => CurrentBase is { AddOns.Count: > 0 } trade ? TradeNet.Calculate(trade, CurrentSpread) : null;
 
         /// <summary>
-        /// With add-ons the Outcome is the net result of the whole trade, so it follows the prices, amount,
-        /// direction and volumes as they're changed. It can still be changed by hand - the validation then says
-        /// if it disagrees with the net result.
+        /// The outcome of the trade on screen, worked out and never typed in (like an add-on's): from the entry price,
+        /// exit price and direction; with add-ons it is the net result of the whole trade. Null while something it
+        /// needs is missing.
+        /// </summary>
+        private EOutcome? DeterminedOutcome => CurrentBase is null ? null : TradeNet.DeterminedOutcome(CurrentBase, CurrentSpread);
+
+        /// <summary>
+        /// Sets the trade's Outcome to the determined one, as the prices, direction, amount, volumes and symbol are
+        /// changed. While it can't be determined yet the Outcome is left as it is.
         /// </summary>
         private void RecalculateOutcome()
         {
-            if (CurrentBase is not null && CurrentNet is { } net)
-                CurrentBase.Outcome = net.Outcome;
+            if (CurrentBase is not null && DeterminedOutcome is { } outcome)
+                CurrentBase.Outcome = outcome;
         }
 
         private void AddAddOn()
@@ -166,27 +184,311 @@ namespace TradingTools.Blazor.Components.Pages
         #endregion
 
         private int SampleSizePosition => _vm is null ? 0 : _vm.SampleSizes.FindIndex(s => s.Id == _vm.CurrentSampleSize.Id);
-        private bool CanGoPrevSampleSize => SampleSizePosition > 0;
-        private bool CanGoNextSampleSize => _vm is not null && SampleSizePosition < _vm.SampleSizes.Count - 1;
+        private bool CanGoPrevSampleSize => !Filtering && SampleSizePosition > 0;
+        private bool CanGoNextSampleSize => !Filtering && _vm is not null && SampleSizePosition < _vm.SampleSizes.Count - 1;
+
+        #region Reviews
+
+        /// <summary>Index of the Review tab.</summary>
+        private const int ReviewTab = 3;
+
+        /// <summary>The reviews still to do for the sample size on screen; null when there are none.</summary>
+        private DueReview? _dueReview;
+
+        /// <summary>The review panels that are open.</summary>
+        private readonly HashSet<ReviewKind> _openReviews = [];
+
+        private bool IsDue(ReviewKind kind) => _dueReview?.Reviews.Contains(kind) == true;
+
+        /// <summary>
+        /// A sample size is on screen (opened, or navigated to): work out its reviews and open the one that is to be
+        /// done, so it is ready when you go to the Review tab.
+        /// </summary>
+        private async Task OnSampleSizeShownAsync()
+        {
+            await LoadDueReviewAsync();
+
+            _openReviews.Clear();
+            if (_dueReview is { Reviews.Count: > 0 } due) _openReviews.Add(due.Reviews[0]);
+        }
+
+        private async Task LoadDueReviewAsync() =>
+            _dueReview = _vm is null ? null : await ReviewService.GetDueForSampleSizeAsync(_vm.CurrentSampleSize.Id);
+
+        private void OpenReview(ReviewKind kind)
+        {
+            _openReviews.Clear();
+            _openReviews.Add(kind);
+        }
+
+        private void SetReviewOpen(ReviewKind kind, bool open)
+        {
+            if (open) _openReviews.Add(kind);
+            else _openReviews.Remove(kind);
+        }
+
+        #endregion
 
         protected override async Task OnInitializedAsync()
         {
-            _spreads = await SettingsService.GetSpreadsAsync();
+            _openedLink = Link;
+            ValidationMonitor.Changed += OnValidationChanged;
 
+            _spreads = await SettingsService.GetSpreadsAsync();
+            await OpenLinkAsync();
+        }
+
+        /// <summary>What the address asks for: a trade, or a sample size and its review.</summary>
+        private (int? TradeId, int? SampleSizeId, string? Review) Link => (TradeId, SampleSizeId, Review);
+
+        private (int?, int?, string?) _openedLink;
+
+        /// <summary>
+        /// The page is already open and the address changes, e.g. a new trade was saved from the header's dialog: it stays
+        /// the same page (no OnInitialized), so the trade is opened here. The filter is cleared - it may not match.
+        /// </summary>
+        protected override async Task OnParametersSetAsync()
+        {
+            if (Link == _openedLink) return;
+            _openedLink = Link;
+            if (TradeId is null && SampleSizeId is null) return;
+
+            _loading = true;
+            _filter = null;
+            _filterAll = false;
+            _filterFrom = null;
+            _filterTo = null;
+            _filterSymbol = null;
+            _filterOutcome = null;
+            _activeTab = 0;
+            await OpenLinkAsync();
+        }
+
+        /// <summary>Which trade is the most recent one (see <see cref="CurrentIsMostRecentTrade"/>) is only known once the check after a save is done.</summary>
+        private void OnValidationChanged() => _ = InvokeAsync(StateHasChanged);
+
+        public void Dispose() => ValidationMonitor.Changed -= OnValidationChanged;
+
+        private async Task OpenLinkAsync()
+        {
             if (TradeId is { } tradeId && await TradesService.GetSampleSizeIdOfTradeAsync(tradeId) is { } sampleSizeId)
             {
                 _vm = await TradesService.LoadSampleSizeNumberAsync(sampleSizeId);
                 ResetIndexes();
+                await OnSampleSizeShownAsync();
                 int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == tradeId);
                 if (index >= 0) _tradeIndex = index;
+            }
+            else if (SampleSizeId is { } reviewSampleSizeId && await TradesService.SampleSizeExistsAsync(reviewSampleSizeId))
+            {
+                _vm = await TradesService.LoadSampleSizeNumberAsync(reviewSampleSizeId);
+                ResetIndexes();
+                await OnSampleSizeShownAsync();
+
+                // Coming from the Reviews page: the review that is to be done is open, on the Review tab.
+                if (Enum.TryParse<ReviewKind>(Review, ignoreCase: true, out var kind))
+                {
+                    _activeTab = ReviewTab;
+                    OpenReview(kind);
+                }
             }
             else
             {
                 _vm = await TradesService.InitializeTradesViewModelAsync();
                 ResetIndexes();
+                await OnSampleSizeShownAsync();
             }
             _loading = false;
         }
+
+        #region Full-screen review
+
+        // Full screen goes through every trade: the trade arrows go on into the next or previous sample size at the ends.
+        // Nothing here may show the loading bar: it would take the carousel - the full-screen element - off the page,
+        // and the browser would leave full screen.
+        private bool _browsing;
+
+        private BrowseStep? NextTradeStep => _vm is null ? null
+            : TradeBrowsing.NextTrade(_tradeIndex, _vm.AllTradesInSampleSize.Count, SampleSizePosition, _vm.SampleSizes.Count, acrossSampleSizes: !Filtering);
+
+        private BrowseStep? PrevTradeStep => _vm is null ? null
+            : TradeBrowsing.PrevTrade(_tradeIndex, SampleSizePosition, acrossSampleSizes: !Filtering);
+
+        private BrowseStep? NextSampleSizeStep => _vm is null || Filtering ? null : TradeBrowsing.NextSampleSize(SampleSizePosition, _vm.SampleSizes.Count);
+
+        private BrowseStep? PrevSampleSizeStep => _vm is null || Filtering ? null : TradeBrowsing.PrevSampleSize(SampleSizePosition);
+
+        /// <summary>The outcome and result after the spread of the trade on screen, for the box in the bottom left corner.</summary>
+        private ResultBadge? CurrentBadge => CurrentBase is null ? null : TradeBrowsing.Result(CurrentBase.Outcome, CurrentResult);
+
+        private Task BrowseNextTradeAsync() => BrowseAsync(NextTradeStep);
+        private Task BrowsePrevTradeAsync() => BrowseAsync(PrevTradeStep);
+        private Task BrowseNextSampleSizeAsync() => BrowseAsync(NextSampleSizeStep);
+        private Task BrowsePrevSampleSizeAsync() => BrowseAsync(PrevSampleSizeStep);
+
+        private async Task BrowseAsync(BrowseStep? step)
+        {
+            if (step is null || _vm is null || _browsing) return;
+
+            if (step.TradeIndex is { } index)
+            {
+                _tradeIndex = index;
+                _screenshotIndex = 0;
+                await OnFilteredTradeShownAsync();
+                return;
+            }
+
+            if (step.SampleSizePosition is not { } position || position < 0 || position >= _vm.SampleSizes.Count) return;
+
+            _browsing = true;
+            try
+            {
+                _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[position].Id);
+                _tradeIndex = step.AtLastTrade ? Math.Max(0, _vm.AllTradesInSampleSize.Count - 1) : 0;
+                _screenshotIndex = 0;
+                await OnSampleSizeShownAsync();
+            }
+            finally
+            {
+                _browsing = false;
+            }
+        }
+
+        #endregion
+
+        #region Filter
+
+        // The filter bar: all parts apply together. With any part set the trade arrows go through the matching trades of
+        // the selected strategy, account and timeframe, oldest first, across their sample sizes.
+        private bool _filterAll;
+        private DateTime? _filterFrom;
+        private DateTime? _filterTo;
+        private ESymbol? _filterSymbol;
+        private EOutcome? _filterOutcome;
+
+        /// <summary>The filter in use; null while the page shows its sample sizes as usual.</summary>
+        private TradeFilter? _filter;
+
+        private bool Filtering => _filter is { IsSet: true };
+
+        private TradeFilter FilterFromBar() => new(
+            _filterAll,
+            _filterFrom is { } from ? DateOnly.FromDateTime(from) : null,
+            _filterTo is { } to ? DateOnly.FromDateTime(to) : null,
+            _filterSymbol,
+            _filterOutcome);
+
+        /// <summary>"All": every trade, whatever its date - the dates are cleared.</summary>
+        private async Task ToggleAllDatesAsync()
+        {
+            _filterAll = !_filterAll;
+            if (_filterAll)
+            {
+                _filterFrom = null;
+                _filterTo = null;
+            }
+            await ApplyFilterAsync();
+        }
+
+        /// <summary>Picking a date ends "All": a period is chosen instead.</summary>
+        private async Task SetFilterFromAsync(DateTime? from)
+        {
+            _filterFrom = from;
+            if (from is not null) _filterAll = false;
+            await ApplyFilterAsync();
+        }
+
+        private async Task SetFilterToAsync(DateTime? to)
+        {
+            _filterTo = to;
+            if (to is not null) _filterAll = false;
+            await ApplyFilterAsync();
+        }
+
+        private async Task SetFilterSymbolAsync(ESymbol? symbol)
+        {
+            _filterSymbol = symbol;
+            await ApplyFilterAsync();
+        }
+
+        private async Task SetFilterOutcomeAsync(EOutcome? outcome)
+        {
+            _filterOutcome = outcome;
+            await ApplyFilterAsync();
+        }
+
+        /// <summary>
+        /// Shows the matching trades, oldest first, staying on the trade on screen when it matches. Without any filter it
+        /// goes back to the sample sizes, staying on the sample size of the trade that was on screen.
+        /// </summary>
+        private async Task ApplyFilterAsync()
+        {
+            if (_vm is null) return;
+
+            var filter = FilterFromBar();
+            if (!filter.IsSet)
+            {
+                await ClearFilterAsync();
+                return;
+            }
+
+            _loading = true;
+            var shownTradeId = CurrentBase?.Id;
+            _filter = filter;
+            var sampleSize = _vm.CurrentSampleSize;
+            _vm.AllTradesInSampleSize = await TradesService.LoadFilteredTradesAsync(sampleSize.Strategy, sampleSize.SampleSizeType, sampleSize.TimeFrame, filter);
+
+            int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == shownTradeId);
+            _tradeIndex = Math.Max(0, index);
+            _screenshotIndex = 0;
+            await OnFilteredTradeShownAsync();
+            _loading = false;
+        }
+
+        /// <summary>Applies the filter again after something reloaded the trades (another strategy, account, timeframe, a delete).</summary>
+        private async Task ReapplyFilterAsync()
+        {
+            if (Filtering) await ApplyFilterAsync();
+        }
+
+        private async Task ClearFilterAsync()
+        {
+            _filterAll = false;
+            _filterFrom = null;
+            _filterTo = null;
+            _filterSymbol = null;
+            _filterOutcome = null;
+            if (!Filtering || _vm is null) return;
+
+            _filter = null;
+            _loading = true;
+            var shown = CurrentBase;
+            var scope = _vm.CurrentSampleSize;
+            // Back on the trade's own sample size; with no trade on screen (nothing matched), on the same strategy, account and timeframe.
+            _vm = shown is not null
+                ? await TradesService.LoadSampleSizeNumberAsync(shown.SampleSizeId)
+                : await TradesService.LoadTimeFrameAsync(new TradesLoadTimeFrameRequestModel
+                {
+                    Strategy = scope.Strategy,
+                    SampleSizeType = scope.SampleSizeType,
+                    TimeFrame = scope.TimeFrame
+                });
+            ResetIndexes();
+            int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == shown?.Id);
+            if (index >= 0) _tradeIndex = index;
+            await OnSampleSizeShownAsync();
+            _loading = false;
+        }
+
+        /// <summary>The filtered trades come from several sample sizes: the one of the trade on screen is the current one (Review tab).</summary>
+        private async Task OnFilteredTradeShownAsync()
+        {
+            if (!Filtering || _vm is null || CurrentBase?.SampleSize is not { } sampleSize || sampleSize.Id == _vm.CurrentSampleSize.Id) return;
+            _vm.CurrentSampleSize = sampleSize;
+            await OnSampleSizeShownAsync();
+        }
+
+        #endregion
 
         private void ResetIndexes()
         {
@@ -195,11 +497,24 @@ namespace TradingTools.Blazor.Components.Pages
             _screenshotIndex = 0;
         }
 
-        private void PrevTrade() { if (_tradeIndex > 0) { _tradeIndex--; _screenshotIndex = 0; } }
-        private void NextTrade() { if (_vm is not null && _tradeIndex < _vm.AllTradesInSampleSize.Count - 1) { _tradeIndex++; _screenshotIndex = 0; } }
+        private async Task PrevTrade()
+        {
+            if (_tradeIndex <= 0) return;
+            _tradeIndex--;
+            _screenshotIndex = 0;
+            await OnFilteredTradeShownAsync();
+        }
+
+        private async Task NextTrade()
+        {
+            if (_vm is null || _tradeIndex >= _vm.AllTradesInSampleSize.Count - 1) return;
+            _tradeIndex++;
+            _screenshotIndex = 0;
+            await OnFilteredTradeShownAsync();
+        }
 
         private void PrevScreenshot() { if (_screenshotIndex > 0) _screenshotIndex--; }
-        private void NextScreenshot() { if (CurrentBase?.ScreenshotsUrls is { } urls && _screenshotIndex < urls.Count - 1) _screenshotIndex++; }
+        private void NextScreenshot() { if (CurrentBase?.Screenshots is { } shots && _screenshotIndex < shots.Count - 1) _screenshotIndex++; }
 
         private async Task PrevSampleSize()
         {
@@ -207,6 +522,7 @@ namespace TradingTools.Blazor.Components.Pages
             _loading = true;
             _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[SampleSizePosition - 1].Id);
             ResetIndexes();
+            await OnSampleSizeShownAsync();
             _loading = false;
         }
 
@@ -216,6 +532,7 @@ namespace TradingTools.Blazor.Components.Pages
             _loading = true;
             _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[SampleSizePosition + 1].Id);
             ResetIndexes();
+            await OnSampleSizeShownAsync();
             _loading = false;
         }
 
@@ -225,6 +542,8 @@ namespace TradingTools.Blazor.Components.Pages
             _loading = true;
             _vm = await TradesService.LoadStrategyAsync(strategy, _vm.CurrentSampleSize.SampleSizeType);
             ResetIndexes();
+            await OnSampleSizeShownAsync();
+            await ReapplyFilterAsync();
             _loading = false;
         }
 
@@ -234,6 +553,8 @@ namespace TradingTools.Blazor.Components.Pages
             _loading = true;
             _vm = await TradesService.LoadTypeAsync(type, _vm.CurrentSampleSize.Strategy);
             ResetIndexes();
+            await OnSampleSizeShownAsync();
+            await ReapplyFilterAsync();
             _loading = false;
         }
 
@@ -248,8 +569,30 @@ namespace TradingTools.Blazor.Components.Pages
                 TimeFrame = timeFrame
             });
             ResetIndexes();
+            await OnSampleSizeShownAsync();
+            await ReapplyFilterAsync();
             _loading = false;
         }
+
+        /// <summary>Whether any of the journal's four fields has text (the empty editor's markup doesn't count).</summary>
+        private bool JournalHasText => CurrentBase?.Journal is { } journal
+            && new[] { journal.Pre, journal.During, journal.Exit, journal.Post }.Any(ReviewSchedule.IsFilled);
+
+        /// <summary>A journal field's panel title: its name, with a green dot when it has text.</summary>
+        private static RenderFragment JournalTitle(string name, string? text) => builder =>
+        {
+            builder.OpenElement(0, "span");
+            builder.AddAttribute(1, "style", "display:inline-flex; align-items:center; gap:8px;");
+            builder.AddContent(2, name);
+            if (ReviewSchedule.IsFilled(text))
+            {
+                builder.OpenElement(3, "span");
+                builder.AddAttribute(4, "class", "app-filled-dot");
+                builder.AddAttribute(5, "title", "Has text");
+                builder.CloseElement();
+            }
+            builder.CloseElement();
+        };
 
         private string? Sanitize(string? html) => string.IsNullOrWhiteSpace(html) ? html : HtmlSanitizer.Sanitize(html);
 
@@ -262,6 +605,7 @@ namespace TradingTools.Blazor.Components.Pages
                 switch (_activeTab)
                 {
                     case 0:
+                        RecalculateOutcome(); // a trade saved from here always carries its determined outcome
                         await TradesService.UpdateTradeDataAsync(CurrentBase);
                         break;
                     case 1:
@@ -290,6 +634,9 @@ namespace TradingTools.Blazor.Components.Pages
                             review.Forth = Sanitize(review.Forth);
                             review.Summary = Sanitize(review.Summary);
                             await TradesService.UpdateReviewAsync(review);
+
+                            // What is still to do may have changed; the panels stay as they are (the one you wrote stays open).
+                            await LoadDueReviewAsync();
                         }
                         break;
                 }
@@ -316,15 +663,61 @@ namespace TradingTools.Blazor.Components.Pages
             _saving = true;
             try
             {
-                var files = e.GetMultipleFiles(20);
+                // Uploaded, saved and shown by date, the oldest first - like in the New trade dialog (they follow the screenshots already there).
+                var files = ScreenshotOrder.OldestFirst(e.GetMultipleFiles(20));
                 var formFiles = await Task.WhenAll(files.Select(f => BrowserFileFormFile.CreateAsync(f, MaxFileSizeBytes)));
-                var updatedUrls = await TradesService.UploadScreenshotsAsync(CurrentBase.Id, formFiles.Cast<Microsoft.AspNetCore.Http.IFormFile>().ToArray());
-                CurrentBase.ScreenshotsUrls = updatedUrls;
+                var trade = CurrentBase;
+                var added = await TradesService.UploadScreenshotsAsync(trade.Id, formFiles.Cast<Microsoft.AspNetCore.Http.IFormFile>().ToArray());
+                // The trade is tracked, so they may already be in its list; never twice.
+                foreach (var screenshot in added)
+                    if (!trade.Screenshots.Any(s => s.Id == screenshot.Id)) trade.Screenshots.Add(screenshot);
+                TradeScreenshots.Sort(trade.Screenshots);
                 Snackbar.Add("Screenshots uploaded.", Severity.Success);
             }
             catch (Exception ex)
             {
                 Snackbar.Add($"Error while uploading: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _saving = false;
+            }
+        }
+
+        /// <summary>
+        /// Deletes the screenshot on show, with its image, after asking. The screenshot is identified by its id, taken
+        /// before the dialog opens.
+        /// </summary>
+        private async Task ConfirmDeleteScreenshotAsync()
+        {
+            if (CurrentBase is not { } trade || _screenshotIndex < 0 || _screenshotIndex >= trade.Screenshots.Count) return;
+
+            int position = _screenshotIndex;
+            int count = trade.Screenshots.Count;
+            var screenshot = trade.Screenshots[position];
+
+            bool? confirmed = await DialogService.ShowMessageBoxAsync(
+                $"Delete screenshot {position + 1} of {count}?",
+                $"{screenshot.FileName} is deleted from this trade. This cannot be undone.",
+                yesText: "Delete", cancelText: "Cancel");
+
+            if (confirmed != true) return;
+
+            _saving = true;
+            try
+            {
+                await ScreenshotService.DeleteAsync(trade.Id, screenshot.Id);
+
+                trade.Screenshots.RemoveAll(s => s.Id == screenshot.Id);
+                // Only the trade that was on show is updated on screen (it is the one the screenshot belonged to).
+                if (CurrentBase?.Id == trade.Id)
+                    _screenshotIndex = Math.Max(0, Math.Min(position, trade.Screenshots.Count - 1));
+
+                Snackbar.Add("Screenshot deleted.", Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error while deleting the screenshot: {ex.Message}", Severity.Error);
             }
             finally
             {
@@ -350,6 +743,8 @@ namespace TradingTools.Blazor.Components.Pages
                 Snackbar.Add("Trade deleted.", Severity.Success);
                 _vm = await TradesService.InitializeTradesViewModelAsync();
                 ResetIndexes();
+                await OnSampleSizeShownAsync();
+                await ReapplyFilterAsync();
             }
             catch (Exception ex)
             {

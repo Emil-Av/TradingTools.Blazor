@@ -78,7 +78,9 @@
             <MudTh>Outcome</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd DataLabel="Date" Style="color:var(--app-text-secondary); white-space:nowrap;">@DashboardFormat.ShortDate(context.Date)</MudTd>
+            @* The whole row opens the trade: this link is stretched over it (app.css). A real link, so it can also be opened
+               in a new tab and reached with the keyboard. *@
+            <MudTd DataLabel="Date" Style="color:var(--app-text-secondary); white-space:nowrap;"><a class="app-row-link" href="@TradeLink(context)" aria-label="@($"Open the {context.Symbol} trade of {DashboardFormat.ShortDate(context.Date)}")">@DashboardFormat.ShortDate(context.Date)</a></MudTd>
             <MudTd DataLabel="Symbol"><span class="app-mono" style="font-weight:600;">@context.Symbol</span></MudTd>
             <MudTd DataLabel="Dir"><span class="app-dir @(context.Direction == EDirection.Long ? "long" : "short")">@context.Direction.ToString().ToUpperInvariant()</span></MudTd>
             <MudTd DataLabel="Strategy" Style="color:var(--app-text-secondary);">@MyEnumConverter.StrategyFromEnum(context.Strategy)</MudTd>
@@ -88,7 +90,8 @@
                 <span class="app-mono">@(context.Volume is { } v ? DashboardFormat.Number(v) : "—")</span>
                 @if (context.AddOns.Count > 0)
                 {
-                    <span class="app-addon-count" title="@context.AddOns.Count add-on@(context.AddOns.Count == 1 ? "" : "s"), included in the points and P&amp;L">+@context.AddOns.Count</span>
+                    @* Above the row's link, for its tooltip; a link itself, so a click on it opens the trade as well. *@
+                    <a class="app-addon-count" href="@TradeLink(context)" tabindex="-1" title="@context.AddOns.Count add-on@(context.AddOns.Count == 1 ? "" : "s"), included in the points and P&amp;L">+@context.AddOns.Count</a>
                 }
             </MudTd>
             <MudTd DataLabel="Points" Style="text-align:right; white-space:nowrap;">

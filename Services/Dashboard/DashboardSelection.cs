@@ -11,7 +11,7 @@ namespace TradingTools.Blazor.Services.Dashboard
         /// </summary>
         public static readonly IReadOnlyList<SampleSizeType> Accounts = Settings.SettingsDefaults.Accounts;
 
-        /// <summary>Demo trading is the account currently traded (and the New Trade page's default).</summary>
+        /// <summary>Demo trading is the account currently traded (and the New trade dialog's default).</summary>
         public const SampleSizeType DefaultAccount = Settings.SettingsDefaults.Account;
 
         /// <summary>The strategies to choose from; null means SRS and Espresso together.</summary>

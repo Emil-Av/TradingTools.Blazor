@@ -213,12 +213,13 @@ a:hover {
     color: var(--app-spine-text);
     background: color-mix(in srgb, var(--app-spine) 88%, var(--app-bg));
 }
-/* On the New trade page itself the header button reads as "you are here". */
-.app-btn-primary.active {
-    background: transparent;
-    color: var(--app-text-primary);
-    box-shadow: inset 0 0 0 1px var(--app-text-primary);
-}
+
+/* The New trade dialog: the page's own background, so its cards look like the cards of a page. */
+.app-new-trade { background-color: var(--app-bg); border: 1px solid var(--app-border); }
+.app-new-trade .mud-dialog-title { padding: 24px 24px 18px; }
+.app-new-trade .app-page-title { font-size: clamp(28px, 4vw, 40px); padding-right: 40px; }
+.app-new-trade-content { display: flex; flex-direction: column; gap: 20px; padding: 2px 24px 20px; }
+.app-new-trade .app-new-trade-actions { padding: 14px 24px; gap: 10px; border-top: 1px solid var(--app-border); }
 
 .app-content {
     padding-block: 30px 40px;
@@ -828,6 +829,13 @@ h1:focus {
 .app-dir.short { color: var(--app-error); }
 .app-dir.short::before { border-top: 6px solid currentColor; }
 .app-recent-trades .app-pl-cell { width: 240px; min-width: 200px; }
+/* A row opens its trade: the link in the date cell covers the whole row. */
+.app-recent-trades tbody .mud-table-row { position: relative; }
+.app-recent-trades .app-row-link { color: inherit; }
+.app-recent-trades .app-row-link::after { content: ""; position: absolute; inset: 0; z-index: 1; } /* above the P&L bar */
+.app-recent-trades .app-row-link:focus-visible { outline: none; }
+.app-recent-trades .app-row-link:focus-visible::after { outline: 2px solid var(--app-accent); outline-offset: -2px; }
+.app-recent-trades a.app-addon-count { position: relative; z-index: 2; }
 .app-recent-trades .app-pl-cell .app-diverge { height: 16px; }
 .app-recent-trades .app-pl-cell .app-diverge span { line-height: 16px; }
 
@@ -925,7 +933,7 @@ h1:focus {
     font-weight: 700;
     color: var(--app-accent);
     background: var(--app-surface-variant);
-    cursor: help;
+    cursor: pointer;
 }
 
 /* Trades / New Trade: one add-on per row. */
@@ -990,6 +998,11 @@ h1:focus {
     object-fit: contain;
 }
 .app-carousel-btn.app-carousel-fs { top: 14px; right: 14px; transform: none; }
+.app-carousel-btn.app-carousel-del { top: auto; bottom: 14px; right: 14px; transform: none; }
+.app-carousel-btn.app-carousel-del:hover { color: var(--app-error); }
+.app-carousel-btn.app-carousel-del:disabled { opacity: .5; cursor: default; }
+.app-carousel:fullscreen .app-carousel-del,
+.app-carousel.is-maximized .app-carousel-del { display: none; }
 .app-carousel:fullscreen,
 .app-carousel.is-maximized {
     display: flex;
@@ -1043,3 +1056,252 @@ h1:focus {
 }
 .app-settings-account-name { width: 120px; font-weight: 600; }
 .app-settings-note { flex-basis: 100%; font-size: 12px; color: var(--app-text-secondary); }
+
+/* Reviews page: a sample size with reviews to do (a link to it on the Trades page). */
+.app-review-due {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 16px 20px;
+    color: inherit;
+    text-decoration: none;
+    border-color: color-mix(in srgb, var(--app-accent) 35%, transparent);
+}
+.app-review-due:hover { background: var(--app-surface-variant); }
+.app-review-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+/* ---------- Data check dropdown (header nav) ---------- */
+
+.app-nav-menu > summary {
+    list-style: none;
+    cursor: pointer;
+}
+.app-nav-menu > summary::-webkit-details-marker,
+.app-nav-menu > summary::marker {
+    display: none;
+    content: "";
+}
+.app-nav-menu[open] > summary,
+.app-nav-menu:has(.app-nav-menu-item.active) > summary {
+    background: var(--app-surface);
+    color: var(--app-text-primary);
+    box-shadow: inset 0 0 0 1px var(--app-border);
+}
+.app-nav-menu > summary::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    margin: -3px 0 0 2px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+}
+/* Fixed, not absolute: the nav scrolls horizontally on narrow screens and would clip it. dropdowns.js sets top/left. */
+.app-nav-menu-panel {
+    position: fixed;
+    min-width: 200px;
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
+    border-radius: 12px;
+    box-shadow: 0 14px 30px -10px rgba(0,0,0,0.8);
+    padding: 6px;
+    z-index: 40;
+}
+.app-nav-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    color: var(--app-text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.app-nav-menu-item:hover {
+    background: var(--app-surface-variant);
+}
+.app-nav-menu-item.active {
+    color: var(--app-accent);
+}
+/* A plain mark on the menu itself: something inside needs attention, the numbers are in the menu. */
+.app-nav-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--app-error);
+}
+.app-nav-dot.ok {
+    background: #4fc783;
+}
+.app-nav-menu-allset {
+    padding: 8px 10px 10px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--app-border);
+    color: #4fc783;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* ---------- "Has text" signal (Trades: journal) ---------- */
+/* Green, not the blue of the Review tab's dot, which means a review is pending. */
+.app-tab-filled .mud-badge {
+    background-color: #4fc783 !important;
+    color: #4fc783 !important;
+}
+.app-filled-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #4fc783;
+    flex: none;
+}
+
+/* ---------- Tom: streams of Tom and Andi ---------- */
+
+.app-tom {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+.app-tom-list {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    position: sticky;
+    top: 76px;
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+}
+.app-tom-month {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--app-text-secondary);
+    padding: 8px 6px;
+}
+.app-tom-month:hover { background: var(--app-surface-variant); color: var(--app-text-primary); }
+.app-tom-month-chevron { transition: transform .15s ease; }
+.app-tom-month.open .app-tom-month-chevron { transform: rotate(90deg); }
+.app-tom-month-count { margin-left: auto; font-weight: 600; letter-spacing: 0; }
+.app-tom-item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 8px 10px;
+    color: var(--app-text-primary);
+    font: inherit;
+    cursor: pointer;
+}
+.app-tom-item:hover { background: var(--app-surface-variant); }
+.app-tom-item.active { background: var(--app-surface-variant); border-color: var(--app-border-accent); }
+.app-tom-item-date { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.app-tom-item-title { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-tom-item-count { grid-column: 1 / -1; font-size: 11px; color: var(--app-text-secondary); }
+
+.app-tom-detail { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.app-tom-new,
+.app-tom-stream,
+.app-tom-trades,
+.app-tom-note { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.app-tom-fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.app-tom-fields > * { flex: 0 1 220px; }
+.app-tom-fields > .app-tom-grow { flex: 1 1 320px; }
+.app-tom-date { flex: 0 0 170px !important; }
+.app-tom-time { flex: 0 0 160px !important; }
+.app-tom-open, .app-tom-watch { flex: none !important; white-space: nowrap; }
+.app-tom-watch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--app-accent);
+    font-size: 13px;
+    font-weight: 600;
+}
+.app-tom-trades-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.app-tom-label { font-size: 10px; font-weight: 700; color: var(--app-text-secondary); letter-spacing: .04em; }
+.app-tom-empty { padding: 28px; text-align: center; color: var(--app-text-secondary); font-size: 13px; }
+.app-tom-notes { padding: 4px 0; }
+.app-tom-note-title { display: inline-flex; align-items: center; gap: 8px; }
+.app-tom-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+@media (max-width: 960px) {
+    .app-tom { grid-template-columns: minmax(0, 1fr); }
+    .app-tom-list { position: static; max-height: 280px; }
+}
+.app-tom-choice { flex: 0 0 150px !important; }
+.app-tom-filters { padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.app-tom-filter-count { font-size: 12px; color: var(--app-text-secondary); margin-left: auto; }
+
+/* Trades: the From / To date range above the trade. */
+.app-trades-range { padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
+.app-trades-range-date { flex: 0 0 170px; }
+.app-trades-range-info { font-size: 12.5px; color: var(--app-text-secondary); }
+
+/* Trades: the carousel box is always there (full screen must not lose it); without screenshots it is just a note. */
+/* Its class is never changed by the page (the CSS full-screen fallback adds is-maximized to it), so the empty look comes from what is inside. */
+.app-carousel:has(> .app-carousel-none):not(:fullscreen):not(.is-maximized) { border: 0; background: transparent; }
+.app-carousel-none { padding: 48px; text-align: center; color: var(--app-text-secondary); }
+.app-carousel:fullscreen .app-carousel-none,
+.app-carousel.is-maximized .app-carousel-none { color: #ccc; font-size: 15px; }
+.app-carousel-count {
+    position: absolute; bottom: 10px; left: 0; right: 0;
+    text-align: center; color: white; font-size: 11px; text-shadow: 0 1px 2px black;
+    pointer-events: none;
+}
+
+/* Full screen only: going through the trades and sample sizes, and the trade's result. */
+.app-fs-only { display: none; }
+.app-carousel:fullscreen .app-fs-only,
+.app-carousel.is-maximized .app-fs-only { display: flex; }
+.app-fs-nav {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    gap: 10px; align-items: center;
+}
+.app-fs-nav-group {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 6px 4px 12px; border-radius: 999px;
+    background: rgba(0, 0, 0, .62); color: #fff;
+}
+.app-fs-nav-label { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: rgba(255,255,255,.7); margin-right: 4px; }
+.app-fs-nav-value { font-size: 13px; font-weight: 600; min-width: 52px; text-align: center; font-family: var(--app-font-numbers); }
+.app-fs-nav-group button {
+    width: 30px; height: 30px; border-radius: 999px; border: none; background: transparent; color: #fff;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.app-fs-nav-group button:hover:not(:disabled) { background: rgba(255, 255, 255, .16); }
+.app-fs-nav-group button:disabled { opacity: .35; cursor: default; }
+.app-fs-result {
+    position: absolute; left: 14px; bottom: 14px;
+    flex-direction: column; gap: 2px;
+    padding: 10px 14px; border-radius: 10px;
+    background: rgba(0, 0, 0, .62); color: #fff;
+    pointer-events: none;
+}
+.app-fs-result-outcome { font-size: 18px; font-weight: 800; }
+.app-fs-result-numbers { font-size: 14px; font-weight: 700; font-family: var(--app-font-numbers); }
+.app-fs-result-meta { font-size: 11.5px; color: rgba(255, 255, 255, .7); }
+.app-fs-result .app-flat { color: #fff; }
+.app-trades-range-choice { flex: 0 0 160px; }

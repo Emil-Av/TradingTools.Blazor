@@ -129,6 +129,9 @@ namespace TradingTools.Blazor.Components.Pages
 
         private static DateOnly? ToDateOnly(DateTime? date) => date is { } d ? DateOnly.FromDateTime(d) : null;
 
+        /// <summary>The Trades page, open on this trade.</summary>
+        private static string TradeLink(DashboardTrade trade) => $"trades?tradeId={trade.Id}";
+
         private static string PeriodLabel(PeriodFilter period) => period switch
         {
             PeriodFilter.LastWeek => "Last week",
