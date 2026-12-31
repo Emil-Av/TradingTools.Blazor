@@ -87,7 +87,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="4">
-                    <MudNumericField T="double?" @bind-Value="_amount" Label="Amount" Variant="Variant.Outlined" />
+                    <MudNumericField T="double?" @bind-Value="_amount" Label="Amount" Variant="Variant.Outlined" Converter="NumberInput.Any" />
                 </MudItem>
                 <MudItem xs="12" sm="6" md="4">
                     @* Never typed in: it follows from the prices, which are filled in on the Trades page. *@

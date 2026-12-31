@@ -42,7 +42,7 @@
                 {
                     var current = symbol;
                     <MudNumericField T="double?" Value="_spreads[current]" ValueChanged="@(v => _spreads[current] = v)"
-                                     Label="@($"{MyEnumConverter.SymbolFromEnum(current)} spread (points)")" Min="0" Step="0.1" Format="0.##"
+                                     Label="@($"{MyEnumConverter.SymbolFromEnum(current)} spread (points)")" Min="0" Step="0.1" Converter="NumberInput.UpToTwoDecimals"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
                 }
             </div>
@@ -66,7 +66,7 @@
                     @* The width sits on a wrapper: the field itself ignores a width and would stretch across the row. *@
                     <div style="width:240px; flex:0 0 auto;">
                         <MudNumericField T="double?" Value="_amounts[current]" ValueChanged="@(v => _amounts[current] = v)"
-                                         Label="Account amount (€)" Min="0" Step="100" Format="0.##"
+                                         Label="Account amount (€)" Min="0" Step="100" Converter="NumberInput.UpToTwoDecimals"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
                     </div>
                     <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestartAlt"
