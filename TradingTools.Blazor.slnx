@@ -1,9 +1,9 @@
 <Solution>
-  <Project Path="../TradingToolsRazor/DataAccess/DataAccess.csproj" />
-  <Project Path="../TradingToolsRazor/Models/Models.csproj" />
-  <Project Path="../TradingToolsRazor/Shared/Shared.csproj" />
-  <Project Path="../TradingToolsRazor/Statistics/Statistics.csproj" />
-  <Project Path="../TradingToolsRazor/Utilities/Utilities.csproj" />
+  <Project Path="Libraries/DataAccess/DataAccess.csproj" />
+  <Project Path="Libraries/Models/Models.csproj" />
+  <Project Path="Libraries/Shared/Shared.csproj" />
+  <Project Path="Libraries/Statistics/Statistics.csproj" />
+  <Project Path="Libraries/Utilities/Utilities.csproj" />
   <Project Path="TradingTools.Blazor.csproj" />
   <Project Path="Tests/TradingTools.Blazor.Tests/TradingTools.Blazor.Tests.csproj" />
 </Solution>

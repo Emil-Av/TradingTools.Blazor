@@ -52,6 +52,20 @@ once - this is the only time the root password is needed:
 type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh root@217.154.9.117 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
 ```
 
+## Database migrations
+
+The models and migrations are in `Libraries/` (`Models`, `DataAccess`). To add one, from `Libraries/DataAccess`:
+
+```powershell
+dotnet ef migrations add <Name> --context PostgreSqlDbContext -o MigrationsPostgreSQL
+```
+
+The live site applies it when it starts. Locally (Development) nothing is applied by itself:
+
+```powershell
+dotnet ef database update --context PostgreSqlDbContext
+```
+
 ## Useful commands
 
 ```powershell
