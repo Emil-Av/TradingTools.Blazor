@@ -1,0 +1,24 @@
+@using TradingTools.Blazor.Components.Pages
+@inject IDialogService DialogService
+@* The header's Calculator button; interactive on its own, like NewTradeButton.razor. *@
+<button type="button" class="app-btn-secondary" aria-haspopup="dialog" @onclick="OpenAsync">Calculator</button>
+
+@code {
+    private bool _open;
+
+    private async Task OpenAsync()
+    {
+        // Never two on top of each other, e.g. after a double click: set before anything is awaited.
+        if (_open) return;
+        _open = true;
+        try
+        {
+            var dialog = await DialogService.ShowAsync<CalculatorDialog>("Calculator", CalculatorDialog.Options);
+            await dialog.Result;
+        }
+        finally
+        {
+            _open = false;
+        }
+    }
+}

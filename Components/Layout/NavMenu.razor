@@ -4,7 +4,7 @@
 @inject IServiceScopeFactory ScopeFactory
 
 <header class="app-header">
-    <a class="app-brand" href="">
+    <a class="app-brand" href="" aria-label="Trading Tools">
         @* Gain and loss strokes mirrored across a centre axis. *@
         <svg class="app-brand-glyph" width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
             <rect x="12.25" y="2" width="1.5" height="22" rx=".75" fill="currentColor"></rect>
@@ -60,6 +60,7 @@
     </nav>
 
     <div class="app-header-actions">
+        <CalculatorButton @rendermode="InteractiveServer" />
         <NewTradeButton @rendermode="InteractiveServer" />
         <details class="app-account-menu">
             <summary class="app-avatar" title="Account menu">EA</summary>
