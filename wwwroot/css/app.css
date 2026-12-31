@@ -145,6 +145,11 @@ a:hover {
     }
 }
 
+/* On a phone the logo stands alone, so it, both buttons and the account menu fit in one row. */
+@media (max-width: 480px) {
+    .app-brand-name { display: none; }
+}
+
 /* ---------- Main column / page heading ---------- */
 
 .app-main {
@@ -214,12 +219,50 @@ a:hover {
     background: color-mix(in srgb, var(--app-spine) 88%, var(--app-bg));
 }
 
-/* The New trade dialog: the page's own background, so its cards look like the cards of a page. */
-.app-new-trade { background-color: var(--app-bg); border: 1px solid var(--app-border); }
-.app-new-trade .mud-dialog-title { padding: 24px 24px 18px; }
-.app-new-trade .app-page-title { font-size: clamp(28px, 4vw, 40px); padding-right: 40px; }
-.app-new-trade-content { display: flex; flex-direction: column; gap: 20px; padding: 2px 24px 20px; }
-.app-new-trade .app-new-trade-actions { padding: 14px 24px; gap: 10px; border-top: 1px solid var(--app-border); }
+/* Next to the primary button: the same shape, but quieter. */
+.app-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    background: transparent;
+    color: var(--app-text-primary);
+    font-family: var(--app-font-ui);
+    font-weight: 600;
+    font-size: 13.5px;
+    padding: 8px 15px;
+    border-radius: 6px;
+    border: 1px solid var(--app-border);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.app-btn-secondary:hover { background: var(--app-surface-variant); }
+
+/* The New trade and Calculator dialogs: the page's own background, so their cards look like the cards of a page. */
+.app-dialog { background-color: var(--app-bg); border: 1px solid var(--app-border); }
+.app-dialog .mud-dialog-title { padding: 24px 24px 18px; }
+.app-dialog .app-page-title { font-size: clamp(28px, 4vw, 40px); padding-right: 40px; }
+.app-dialog-content { display: flex; flex-direction: column; gap: 20px; padding: 2px 24px 20px; }
+.app-dialog .app-dialog-actions { padding: 14px 24px; gap: 10px; border-top: 1px solid var(--app-border); }
+
+/* Without buttons below the content. */
+.app-dialog .app-dialog-content-last { padding-bottom: 24px; }
+
+.app-calc-card { padding: 24px; }
+.app-calc-heading { font-weight: 700; margin-bottom: 16px; }
+/* As tall as a full result, so the dialog doesn't jump while the numbers are typed. */
+.app-calc { min-height: 112px; }
+.app-calc-result { display: flex; flex-wrap: wrap; gap: 16px 48px; margin-bottom: 14px; }
+.app-calc-label { font-size: 12px; color: var(--app-text-secondary); }
+.app-calc-value { font-size: 28px; font-weight: 700; line-height: 1.3; }
+.app-calc-notes { font-size: 13px; line-height: 1.6; color: var(--app-text-secondary); }
+/* On a phone: closer together, so the result is on the screen with the fields it comes from. */
+@media (max-width: 600px) {
+    .app-calc-dialog .mud-dialog-title { padding: 18px 16px 14px; }
+    .app-calc-dialog .app-dialog-content { gap: 12px; padding: 2px 16px 16px; }
+    .app-calc-card { padding: 14px 16px; }
+    .app-calc-heading { margin-bottom: 10px; }
+    .app-calc-result { gap: 10px 24px; margin-bottom: 8px; }
+    .app-calc-value { font-size: 21px; }
+}
 
 .app-content {
     padding-block: 30px 40px;

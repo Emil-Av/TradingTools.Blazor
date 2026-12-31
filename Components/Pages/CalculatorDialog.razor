@@ -1,0 +1,78 @@
+@using TradingTools.Blazor.Services.Calculator
+@using TradingTools.Blazor.Services.Dashboard
+@implements IAsyncDisposable
+@* The "Calculator" button of the header opens this (see CalculatorButton.razor): the volume for a risk and a stop.
+   Everything is worked out while typing, by RiskCalculator. *@
+<MudDialog Class="app-dialog app-calc-dialog" ContentClass="app-dialog-content app-dialog-content-last">
+    <TitleContent>
+        <h2 class="app-page-title">Calculator</h2>
+        <div class="app-page-sub">The volume to trade for the risk you want to take.</div>
+    </TitleContent>
+    <DialogContent>
+        <div class="app-card app-calc-card">
+            <MudText Typo="Typo.subtitle1" Class="app-calc-heading">Risk</MudText>
+            <MudGrid Spacing="3">
+                <MudItem xs="12" sm="4">
+                    <MudNumericField T="decimal?" Value="_calculator.Balance" ValueChanged="OnBalanceChanged" Label="Balance (€)"
+                                     Min="0" Step="100" Converter="NumberInput.Decimal" Immediate="true" Disabled="_loading" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="6" sm="4">
+                    <MudNumericField T="decimal?" Value="_calculator.RiskPercent" ValueChanged="OnRiskPercentChanged" Label="Risk (%)"
+                                     Min="0" Step="0.1m" Converter="NumberInput.Decimal" Immediate="true" Disabled="_loading" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="6" sm="4">
+                    <MudNumericField T="decimal?" Value="_calculator.RiskEuro" ValueChanged="OnRiskEuroChanged" Label="Risk (€)"
+                                     Min="0" Step="1" Converter="NumberInput.Decimal" Immediate="true" Disabled="_loading" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+        </div>
+
+        <div class="app-card app-calc-card">
+            <MudText Typo="Typo.subtitle1" Class="app-calc-heading">Trade</MudText>
+            <MudGrid Spacing="3">
+                <MudItem xs="6">
+                    <MudNumericField T="decimal?" Value="_calculator.EntryPrice" ValueChanged="@(v => _calculator.EntryPrice = v)" Label="Entry price"
+                                     Min="0" Converter="NumberInput.Decimal" Immediate="true" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="6">
+                    <MudNumericField T="decimal?" Value="_calculator.StopPrice" ValueChanged="@(v => _calculator.StopPrice = v)" Label="Stop price"
+                                     Min="0" Converter="NumberInput.Decimal" Immediate="true" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+        </div>
+
+        <div class="app-card app-calc-card" aria-live="polite">
+            <MudText Typo="Typo.subtitle1" Class="app-calc-heading">Result</MudText>
+            <div class="app-calc">
+            @if (_calculator.Result is { } result)
+            {
+                <div class="app-calc-result">
+                    <div>
+                        <div class="app-calc-label">Volume</div>
+                        <div class="app-calc-value app-mono">@Volume(result.Position)</div>
+                    </div>
+                    <div>
+                        <div class="app-calc-label">Loss at the stop</div>
+                        <div class="app-calc-value app-mono app-loss">@Loss(result.Position)</div>
+                    </div>
+                </div>
+                <div class="app-calc-notes">
+                    <div>@(result.IsLong ? "Long" : "Short"), stop @Number(result.Points) points away.</div>
+                    @if (result.Lower is { } lower)
+                    {
+                        <div>Rounded up. One step lower: volume <span class="app-mono">@Volume(lower)</span>, loss <span class="app-mono">@Loss(lower)</span>.</div>
+                    }
+                    else if (result.Position.Loss > _calculator.RiskEuro)
+                    {
+                        <div>That is more than your risk, but @Volume(result.Position) is the smallest volume.</div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="app-calc-notes">@_calculator.Hint</div>
+            }
+            </div>
+        </div>
+    </DialogContent>
+</MudDialog>
