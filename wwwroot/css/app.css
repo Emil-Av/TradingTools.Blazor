@@ -131,7 +131,8 @@ a:hover {
     color: var(--app-text-secondary);
 }
 
-@media (max-width: 960px) {
+/* Below this the menu no longer fits next to the logo and the buttons: it gets a row of its own. */
+@media (max-width: 1230px) {
     .app-header {
         flex-wrap: wrap;
         padding: 10px 16px;
@@ -1114,6 +1115,17 @@ h1:focus {
     border-color: color-mix(in srgb, var(--app-accent) 35%, transparent);
 }
 .app-review-due:hover { background: var(--app-surface-variant); }
+
+/* Reviews Summary: the summary of every sample size in full, set for reading. */
+.app-summary { padding: 20px 24px 24px; }
+.app-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--app-border); }
+.app-summary-title { margin: 0; font-size: 15px; font-weight: 700; }
+.app-summary-meta { margin-top: 2px; font-size: 12.5px; color: var(--app-text-secondary); }
+.app-summary-open { flex: 0 0 auto; font-size: 12.5px; color: var(--app-accent); }
+.app-summary-text { max-width: 90ch; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.app-summary-text * { letter-spacing: normal !important; } /* came along with pasted text */
+.app-summary-text :is(ul, ol) { margin: 6px 0; padding-left: 22px; }
+.app-summary-text img { max-width: 100%; height: auto; }
 .app-review-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 
 /* ---------- Data check dropdown (header nav) ---------- */

@@ -55,6 +55,43 @@ namespace TradingTools.Blazor.Tests.Reviews
         private static Review WithFirstWritten() => new() { First = "<p>Reviewed.</p>" };
 
         [Fact]
+        public async Task The_summaries_of_every_account_are_listed_oldest_first()
+        {
+            await AddSampleSize(1, trades: 20, new Review { Summary = "<p>Be patient.</p>" });
+            await AddSampleSize(2, trades: 20, new Review { Summary = "<p>Real.</p>" }, SampleSizeType.Trade);
+            await AddSampleSize(3, trades: 20, new Review { Summary = "<p>No add-ons.</p>" });
+
+            var summaries = await Service().GetSummariesAsync();
+
+            summaries.Select(s => (s.SampleSizeId, s.Account, s.SampleSizeNumber, s.Html)).Should().Equal(
+                (1, SampleSizeType.DemoTrading, 1, "<p>Be patient.</p>"),
+                (2, SampleSizeType.Trade, 1, "<p>Real.</p>"),
+                (3, SampleSizeType.DemoTrading, 2, "<p>No add-ons.</p>"));
+            summaries[0].Year.Should().Be(2026);
+            summaries[0].TradeCount.Should().Be(20);
+            summaries[0].Dates.Should().Be((new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 20)));
+        }
+
+        [Fact]
+        public async Task A_summary_still_to_be_written_is_listed_without_text_once_the_sample_size_is_complete()
+        {
+            await AddSampleSize(1, trades: 20, new Review { Summary = "<p>&nbsp;</p>" });
+            await AddSampleSize(2, trades: 19, new Review());
+            await AddSampleSize(3, trades: 7, new Review { Summary = "<p>Stopped early.</p>" });
+
+            (await Service().GetSummariesAsync()).Select(s => (s.SampleSizeId, s.Html)).Should().Equal((1, null), (3, "<p>Stopped early.</p>"));
+        }
+
+        [Fact]
+        public async Task Research_and_sample_sizes_without_a_review_have_no_summary()
+        {
+            await AddSampleSize(1, trades: 20, new Review { Summary = "<p>Research.</p>" }, SampleSizeType.Research);
+            await AddSampleSize(2, trades: 20, review: null);
+
+            (await Service().GetSummariesAsync()).Should().BeEmpty();
+        }
+
+        [Fact]
         public async Task A_sample_size_with_five_trades_has_its_first_review_due()
         {
             await AddSampleSize(1, trades: 5, new Review());

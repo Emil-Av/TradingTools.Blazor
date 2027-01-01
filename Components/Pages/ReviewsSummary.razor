@@ -1,0 +1,100 @@
+@page "/review-summaries"
+@rendermode InteractiveServer
+@using TradingTools.Blazor.Services.Dashboard
+@using TradingTools.Blazor.Services.Reviews
+@using TradingTools.Blazor.Services.Settings
+@inject IReviewService ReviewService
+@inject ISettingsService SettingsService
+@inject Ganss.Xss.IHtmlSanitizer HtmlSanitizer
+@* The Summary of every sample size in full, one under the other, to read them again without opening each review. Of
+   every year. They are written on the Trades page (Review tab). The address doesn't start with "reviews": the menu
+   would mark the Reviews page as open too. *@
+
+<PageTitle>Reviews Summary</PageTitle>
+
+<div class="app-content">
+
+    <TopBar Title="Reviews Summary" Subtitle="What you noted in the summary of each sample size, the oldest first.">
+        <TradeSelectionSwitch @bind-SelectedStrategy="_strategy" @bind-SelectedAccount="_account" />
+    </TopBar>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else
+    {
+        var selected = _summaries.Where(s => s.Account == _account && (_strategy is null || s.Strategy == _strategy)).ToList();
+        var written = selected.Where(s => s.Text is not null).ToList();
+        var missing = selected.Where(s => s.Text is null).ToList();
+
+        @if (missing.Count > 0)
+        {
+            <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary);">
+                Complete, but without a summary yet:
+                @foreach (var summary in missing)
+                {
+                    <a href="@Link(summary)" style="color:var(--app-accent); margin-right:10px;">@Name(summary)</a>
+                }
+            </MudText>
+        }
+
+        @if (written.Count == 0)
+        {
+            <div class="app-card" style="padding:48px; text-align:center;">
+                <MudText Typo="Typo.h6">No summaries yet</MudText>
+                <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary); margin-top:6px;">
+                    The summaries of @DashboardSelection.StrategyLabel(_strategy) on the @MyEnumConverter.AccountLabel(_account) account will show up here. You write one on the Trades page, in the Review tab.
+                </MudText>
+            </div>
+        }
+
+        @foreach (var summary in written)
+        {
+            <article class="app-card app-summary" @key="summary.SampleSizeId" aria-label="@Name(summary)">
+                <header class="app-summary-head">
+                    <div>
+                        <h2 class="app-summary-title">@Name(summary)</h2>
+                        <div class="app-summary-meta">@Meta(summary)</div>
+                    </div>
+                    <a class="app-summary-open" href="@Link(summary)">Open sample size</a>
+                </header>
+                <div class="app-summary-text">@((MarkupString)summary.Text!)</div>
+            </article>
+        }
+    }
+
+</div>
+
+@code {
+    /// <param name="Text">The summary ready to be shown; null while it isn't written.</param>
+    private sealed record Item(int SampleSizeId, SampleSizeType Account, Strategy Strategy, TimeFrame TimeFrame, int Number, int? Year,
+        int TradeCount, (DateOnly First, DateOnly Last)? Dates, string? Text);
+
+    private bool _loading = true;
+    private IReadOnlyList<Item> _summaries = [];
+    private SampleSizeType _account = DashboardSelection.DefaultAccount;
+    private Strategy? _strategy; // null = SRS and Espresso together
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Sanitized once here, not every time the page is drawn.
+        _summaries = [.. (await ReviewService.GetSummariesAsync()).Select(s => new Item(
+            s.SampleSizeId, s.Account, s.Strategy, s.TimeFrame, s.SampleSizeNumber, s.Year, s.TradeCount, s.Dates,
+            s.Html is { } html ? ReviewText.ForReading(html, HtmlSanitizer) : null))];
+        _account = await SettingsService.GetDefaultAccountAsync();
+        _loading = false;
+    }
+
+    private static string Name(Item summary) =>
+        $"{MyEnumConverter.StrategyFromEnum(summary.Strategy)} {MyEnumConverter.TimeFrameFromEnum(summary.TimeFrame)} · Sample size {summary.Number}{(summary.Year is { } year ? $" of {year}" : "")}";
+
+    private static string Meta(Item summary)
+    {
+        string trades = $"{summary.TradeCount} {(summary.TradeCount == 1 ? "trade" : "trades")}";
+        return summary.Dates is { } dates ? $"{DashboardFormat.ShortDate(dates.First)} - {DashboardFormat.ShortDate(dates.Last)} · {trades}" : trades;
+    }
+
+    /// <summary>The Trades page, on the Review tab of the sample size with its summary open.</summary>
+    private static string Link(Item summary) => $"trades?sampleSizeId={summary.SampleSizeId}&review={ReviewKind.Summary}";
+}
