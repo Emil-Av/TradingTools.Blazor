@@ -1,6 +1,7 @@
 using System.Globalization;
 using Models.Trades;
 using Shared.Enums;
+using TradingTools.Blazor.Services.Settings;
 
 namespace TradingTools.Blazor.Services
 {
@@ -13,11 +14,13 @@ namespace TradingTools.Blazor.Services
     /// <param name="Symbol">One symbol only; null for all.</param>
     /// <param name="Outcome">Wins, losses or breakevens only; null for all.</param>
     /// <param name="Year">The selected year of the page: only its trades, "all dates" included; null for all years. Not a filter by itself.</param>
+    /// <param name="Ranking">The best, worst or best potential trades only, number 1 first; null for the order by date.</param>
     public sealed record TradeFilter(
-        bool AllDates = false, DateOnly? From = null, DateOnly? To = null, ESymbol? Symbol = null, EOutcome? Outcome = null, TradingYear? Year = null)
+        bool AllDates = false, DateOnly? From = null, DateOnly? To = null, ESymbol? Symbol = null, EOutcome? Outcome = null, TradingYear? Year = null,
+        TradeRanking? Ranking = null)
     {
         /// <summary>Whether anything is filtered at all.</summary>
-        public bool IsSet => AllDates || From is not null || To is not null || Symbol is not null || Outcome is not null;
+        public bool IsSet => AllDates || From is not null || To is not null || Symbol is not null || Outcome is not null || Ranking is not null;
 
         private DateOnly? ChosenFrom => AllDates ? null : From;
         private DateOnly? ChosenTo => AllDates ? null : To;
@@ -31,20 +34,28 @@ namespace TradingTools.Blazor.Services
         /// <summary>From after To: nothing can be in it.</summary>
         public bool IsBackwards => ChosenFrom is { } from && ChosenTo is { } to && from > to;
 
+        /// <summary>Whether the trade matches everything but the ranking, which compares the trades with each other (<see cref="Apply"/>).</summary>
         public bool Matches(BaseTrade trade) =>
             (EffectiveFrom is not { } from || trade.Date >= from)
             && (EffectiveTo is not { } to || trade.Date <= to)
             && (Symbol is not { } symbol || string.Equals(trade.Symbol?.Trim(), symbol.ToString(), StringComparison.OrdinalIgnoreCase))
             && (Outcome is not { } outcome || trade.Outcome == outcome);
 
-        /// <summary>The trades that match, oldest first: by date, then by when they were logged, then by id.</summary>
-        public IEnumerable<T> Apply<T>(IEnumerable<T> trades) where T : BaseTrade =>
-            trades.Where(Matches).OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id);
+        /// <summary>
+        /// The trades that match, oldest first: by date, then by when they were logged, then by id. With a ranking its
+        /// number 1 comes first; <paramref name="spreads"/> are for the euro results it compares.
+        /// </summary>
+        public IEnumerable<T> Apply<T>(IEnumerable<T> trades, SpreadTable spreads) where T : BaseTrade
+        {
+            var matching = trades.Where(Matches).OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id);
+            return Ranking is { } ranking ? TradeRankings.Rank(ranking, matching, t => TradeRankings.FiguresOf(t, spreads)) : matching;
+        }
 
-        /// <summary>"DAX · wins · 1 Sep 2026 - 30 Nov 2026", "losses · all dates", "losses · 2026", "US500 · from 1 Feb 2026".</summary>
+        /// <summary>"Best trades · DAX · 2026", "DAX · wins · 1 Sep 2026 - 30 Nov 2026", "losses · all dates", "losses · 2026", "US500 · from 1 Feb 2026".</summary>
         public string Describe()
         {
             var parts = new List<string>();
+            if (Ranking is { } ranking) parts.Add(TradeRankings.Label(ranking));
             if (Symbol is { } symbol) parts.Add(symbol.ToString());
             if (Outcome is { } outcome) parts.Add(outcome switch { EOutcome.Win => "wins", EOutcome.Loss => "losses", _ => "breakevens" });
             parts.Add((ChosenFrom, ChosenTo) switch

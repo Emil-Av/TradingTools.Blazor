@@ -33,7 +33,7 @@ namespace TradingTools.Blazor.Services.Interfaces
         /// <summary>The sample size a trade belongs to, or null if the trade doesn't exist (used to open a trade directly from a link).</summary>
         Task<int?> GetSampleSizeIdOfTradeAsync(int tradeId);
 
-        /// <summary>The trades of a strategy, account and timeframe that match the filter, across all their sample sizes, oldest first.</summary>
+        /// <summary>The trades of a strategy, account and timeframe that match the filter, across all their sample sizes, oldest first - or in the order of the filter's ranking.</summary>
         Task<List<object>> LoadFilteredTradesAsync(Strategy strategy, SampleSizeType sampleSizeType, TimeFrame timeFrame, TradeFilter filter);
     }
 }

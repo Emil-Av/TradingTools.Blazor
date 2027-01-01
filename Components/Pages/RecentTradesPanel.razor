@@ -3,7 +3,8 @@
    History page: the caller decides which trades it gets and which page sizes are offered. The filters only affect
    the grid, not anything else on the page. *@
 @{
-    var filtered = FilteredTradesChronological;
+    var filtered = FilteredTrades;
+    bool showMissed = _filterRanking == TradeRanking.BestPotential;
     var filteredSummary = DashboardStats.Summarize(filtered);
     double maxEuro = Math.Max(filtered.Select(t => Math.Abs(t.Euro ?? 0)).DefaultIfEmpty(0).Max(), 0.01);
 }
@@ -47,6 +48,7 @@
         {
             <MudNumericField T="int" @bind-Value="_lastXTrades" @bind-Value:after="ResetPage" Label="X" Min="1" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Style="width:100px; flex:0 0 auto;" Immediate="true" />
         }
+        <RankingSelect @bind-Ranking="_filterRanking" @bind-Ranking:after="ResetPage" Dense="true" Style="width:160px; flex:0 0 auto;" />
         @* Each bound limits the other's calendar, so the range can't be entered backwards.
            The width sits on a wrapper: a date picker also applies its Style to the calendar
            popup, which would squeeze the calendar into the field's width and cut it off. *@
@@ -62,9 +64,13 @@
         @filtered.Count trades · @(filteredSummary.Wins)W / @(filteredSummary.Losses)L / @(filteredSummary.Breakevens) BE ·
         Win rate <span class="app-mono">@DashboardFormat.Percent(filteredSummary.WinRate)</span> ·
         Net <span class="app-mono @DashboardFormat.ToneClass(filteredSummary.NetEuro)">@DashboardFormat.SignedEuro(filteredSummary.NetEuro)</span>
+        @if (_filterRanking is { } ranking)
+        {
+            @($" · {TradeRankings.OrderLabel(ranking)}")
+        }
     </div>
 
-    <MudTable T="DashboardTrade" @bind-CurrentPage="_currentPage" @bind-RowsPerPage="_rowsPerPage" Items="@(Enumerable.Reverse(filtered))" Dense="true" Hover="true" Elevation="0" Class="app-recent-trades">
+    <MudTable T="DashboardTrade" @bind-CurrentPage="_currentPage" @bind-RowsPerPage="_rowsPerPage" Items="@filtered" Dense="true" Hover="true" Elevation="0" Class="app-recent-trades">
         <HeaderContent>
             <MudTh>Date</MudTh>
             <MudTh>Symbol</MudTh>
@@ -74,6 +80,10 @@
             <MudTh>Sample</MudTh>
             <MudTh Style="text-align:right;">Volume</MudTh>
             <MudTh Style="text-align:right;">Points</MudTh>
+            @if (showMissed)
+            {
+                <MudTh Style="text-align:right;" title="Points from the exit price to the max price">Missed</MudTh>
+            }
             <MudTh Style="text-align:center;">P&amp;L</MudTh>
             <MudTh>Outcome</MudTh>
         </HeaderContent>
@@ -97,6 +107,10 @@
             <MudTd DataLabel="Points" Style="text-align:right; white-space:nowrap;">
                 <span class="app-mono @(context.TotalPoints is { } tone ? DashboardFormat.ToneClass(tone) : "app-flat")">@(context.TotalPoints is { } p ? DashboardFormat.SignedPoints(p) : "—")</span>
             </MudTd>
+            @if (showMissed)
+            {
+                <MudTd DataLabel="Missed" Style="text-align:right; white-space:nowrap;"><span class="app-mono">@(context.MissedPoints is { } missed ? $"{DashboardFormat.Number(missed)} pts" : "—")</span></MudTd>
+            }
             <MudTd DataLabel="P&amp;L" Class="app-pl-cell">
                 <DivergingBar Value="context.Euro" Max="maxEuro" Reach="22" ShowLabel="true" />
             </MudTd>

@@ -49,16 +49,19 @@
                 <MudSelectItem T="EOutcome?" Value="@((EOutcome?)EOutcome.Breakeven)">Breakevens only</MudSelectItem>
             </MudSelect>
         </div>
+        <div class="app-trades-range-choice">
+            <RankingSelect Ranking="_filterRanking" RankingChanged="SetFilterRankingAsync" />
+        </div>
         @if (_filter is { IsSet: true } filter)
         {
             <span class="app-trades-range-info">
-                @(filter.IsBackwards ? "From is after To" : $"{_vm.AllTradesInSampleSize.Count} {(_vm.AllTradesInSampleSize.Count == 1 ? "trade" : "trades")} · {filter.Describe()} · across sample sizes")
+                @(filter.IsBackwards ? "From is after To" : $"{_vm.AllTradesInSampleSize.Count} {(_vm.AllTradesInSampleSize.Count == 1 ? "trade" : "trades")} · {filter.Describe()} · {(filter.Ranking is { } ranking ? TradeRankings.OrderLabel(ranking) : "across sample sizes")}")
             </span>
             <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearFilterAsync" Disabled="_loading">Clear filters</MudButton>
         }
         else
         {
-            <span class="app-trades-range-info">Pick All or dates, a symbol, a result - or any mix - to go through those trades, whatever sample size they are in.</span>
+            <span class="app-trades-range-info">Pick All or dates, a symbol, a result or a ranking - or any mix - to go through those trades, whatever sample size they are in.</span>
         }
     </div>
 }
@@ -119,6 +122,10 @@ else
                 </div>
             </div>
             <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary);">@CurrentBase!.Date.ToString("MMM d, yyyy")</MudText>
+            @if (CurrentMissedPoints is { } missed)
+            {
+                <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary);" title="From the exit price to the max price">@DashboardFormat.Number(missed) pts missed after the exit</MudText>
+            }
         </div>
 
         @SelectionSelects(_vm)
@@ -188,7 +195,7 @@ else
                                 @badge.Points@(badge.Points is not null && badge.Euro is not null ? " · " : "")@badge.Euro
                             </span>
                         }
-                        <span class="app-fs-result-meta">@CurrentBase.Date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) · @(string.IsNullOrWhiteSpace(CurrentBase.Symbol) ? "—" : CurrentBase.Symbol)</span>
+                        <span class="app-fs-result-meta">@CurrentBase.Date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) · @(string.IsNullOrWhiteSpace(CurrentBase.Symbol) ? "—" : CurrentBase.Symbol)@(CurrentMissedPoints is { } missedFs ? $" · {DashboardFormat.Number(missedFs)} pts missed" : "")</span>
                     </div>
                 }
             </div>

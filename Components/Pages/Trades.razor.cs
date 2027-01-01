@@ -274,6 +274,7 @@ namespace TradingTools.Blazor.Components.Pages
             _filterTo = null;
             _filterSymbol = null;
             _filterOutcome = null;
+            _filterRanking = null;
             _activeTab = 0;
             await OpenLinkAsync();
         }
@@ -373,12 +374,13 @@ namespace TradingTools.Blazor.Components.Pages
         #region Filter
 
         // The filter bar: all parts apply together. With any part set the trade arrows go through the matching trades of
-        // the selected strategy, account and timeframe, oldest first, across their sample sizes.
+        // the selected strategy, account and timeframe, across their sample sizes: oldest first, or number 1 of the ranking first.
         private bool _filterAll;
         private DateTime? _filterFrom;
         private DateTime? _filterTo;
         private ESymbol? _filterSymbol;
         private EOutcome? _filterOutcome;
+        private TradeRanking? _filterRanking;
 
         /// <summary>The filter in use; null while the page shows its sample sizes as usual.</summary>
         private TradeFilter? _filter;
@@ -391,7 +393,8 @@ namespace TradingTools.Blazor.Components.Pages
             _filterTo is { } to ? DateOnly.FromDateTime(to) : null,
             _filterSymbol,
             _filterOutcome,
-            Year is { } year ? _tradingYears.Get(year) : null);
+            Year is { } year ? _tradingYears.Get(year) : null,
+            _filterRanking);
 
         /// <summary>"All": every trade, whatever its date - the dates are cleared.</summary>
         private async Task ToggleAllDatesAsync()
@@ -429,14 +432,28 @@ namespace TradingTools.Blazor.Components.Pages
         private async Task SetFilterOutcomeAsync(EOutcome? outcome)
         {
             _filterOutcome = outcome;
+            if (outcome is not null) _filterRanking = null;
             await ApplyFilterAsync();
         }
 
+        /// <summary>A ranking is of wins or of losses already, so it ends the choice of a result - and the other way round.</summary>
+        private async Task SetFilterRankingAsync(TradeRanking? ranking)
+        {
+            _filterRanking = ranking;
+            if (ranking is not null) _filterOutcome = null;
+            await ApplyFilterAsync();
+        }
+
+        /// <summary>How far the winner on screen went on after its exit; only while the best potential trades are on show.</summary>
+        private double? CurrentMissedPoints =>
+            _filter?.Ranking == TradeRanking.BestPotential && CurrentBase is not null ? TradeRankings.MissedPoints(CurrentBase) : null;
+
         /// <summary>
-        /// Shows the matching trades, oldest first, staying on the trade on screen when it matches. Without any filter it
-        /// goes back to the sample sizes, staying on the sample size of the trade that was on screen.
+        /// Shows the matching trades, oldest first, staying on the trade on screen when it matches. A ranking starts at
+        /// its number 1, unless <paramref name="stayOnTrade"/>. Without any filter it goes back to the sample sizes,
+        /// staying on the sample size of the trade that was on screen.
         /// </summary>
-        private async Task ApplyFilterAsync()
+        private async Task ApplyFilterAsync(bool stayOnTrade = false)
         {
             if (_vm is null) return;
 
@@ -453,7 +470,9 @@ namespace TradingTools.Blazor.Components.Pages
             var sampleSize = _vm.CurrentSampleSize;
             _vm.AllTradesInSampleSize = await TradesService.LoadFilteredTradesAsync(sampleSize.Strategy, sampleSize.SampleSizeType, sampleSize.TimeFrame, filter);
 
-            int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == shownTradeId);
+            int index = filter.Ranking is null || stayOnTrade
+                ? _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == shownTradeId)
+                : 0;
             _tradeIndex = Math.Max(0, index);
             _screenshotIndex = 0;
             await OnFilteredTradeShownAsync();
@@ -461,9 +480,9 @@ namespace TradingTools.Blazor.Components.Pages
         }
 
         /// <summary>Applies the filter again after something reloaded the trades (another strategy, account, timeframe, a delete).</summary>
-        private async Task ReapplyFilterAsync()
+        private async Task ReapplyFilterAsync(bool stayOnTrade = false)
         {
-            if (Filtering) await ApplyFilterAsync();
+            if (Filtering) await ApplyFilterAsync(stayOnTrade);
         }
 
         private async Task ClearFilterAsync()
@@ -473,6 +492,7 @@ namespace TradingTools.Blazor.Components.Pages
             _filterTo = null;
             _filterSymbol = null;
             _filterOutcome = null;
+            _filterRanking = null;
             if (!Filtering || _vm is null) return;
 
             _filter = null;
@@ -607,7 +627,7 @@ namespace TradingTools.Blazor.Components.Pages
             int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == moved.Id);
             if (index >= 0) _tradeIndex = index;
             await OnSampleSizeShownAsync();
-            await ReapplyFilterAsync();
+            await ReapplyFilterAsync(stayOnTrade: true);
             Snackbar.Add($"The trade is now in a sample size of {_tradingYears.YearOf(moved.Date)}.", Severity.Info);
         }
 

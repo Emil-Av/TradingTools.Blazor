@@ -1,0 +1,18 @@
+@using TradingTools.Blazor.Services
+@* The Ranking dropdown of the Trades page and of the trades grid (Dashboard and History); null = no ranking (see TradeRankings). *@
+<MudSelect T="TradeRanking?" Value="Ranking" ValueChanged="RankingChanged" Label="Ranking" Dense="Dense" Margin="Margin.Dense" Variant="Variant.Outlined" Style="@Style">
+    <MudSelectItem T="TradeRanking?" Value="@((TradeRanking?)null)">No ranking</MudSelectItem>
+    @foreach (var ranking in Enum.GetValues<TradeRanking>())
+    {
+        <MudSelectItem T="TradeRanking?" Value="@((TradeRanking?)ranking)">@TradeRankings.Label(ranking)</MudSelectItem>
+    }
+</MudSelect>
+
+@code {
+    [Parameter] public TradeRanking? Ranking { get; set; }
+    [Parameter] public EventCallback<TradeRanking?> RankingChanged { get; set; }
+
+    /// <summary>Like the dropdowns next to it.</summary>
+    [Parameter] public bool Dense { get; set; }
+    [Parameter] public string? Style { get; set; }
+}

@@ -371,12 +371,13 @@ namespace TradingTools.Blazor.Services
             const string include = "Journal,SampleSize,SampleSize.Review," + TradeAddOns.Include + "," + nameof(BaseTrade.Screenshots);
             // The dates narrow the query; the symbol and the result are checked by the filter itself.
             DateOnly? from = filter.EffectiveFrom, to = filter.EffectiveTo;
+            var spreads = await _settings.GetSpreadsAsync();
 
             async Task<List<object>> Load<T>(DataAccess.Repository.IRepository.IRepository<T> repository) where T : BaseTrade =>
                 [.. filter.Apply(await repository.GetAllAsync(
                         t => t.SampleSize!.Strategy == strategy && t.SampleSize.SampleSizeType == sampleSizeType && t.SampleSize.TimeFrame == timeFrame
                              && (from == null || t.Date >= from) && (to == null || t.Date <= to),
-                        include))
+                        include), spreads)
                     .Select(WithSortedAddOns).Cast<object>()];
 
             return strategy switch

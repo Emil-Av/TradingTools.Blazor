@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Shared;
 using Shared.Enums;
 using SharedEnums.Enums;
+using TradingTools.Blazor.Services;
 using TradingTools.Blazor.Services.Dashboard;
 
 namespace TradingTools.Blazor.Components.Pages
@@ -15,7 +16,8 @@ namespace TradingTools.Blazor.Components.Pages
 
         /// <summary>
         /// The trades the grid works from, oldest first (one account, filtered by the page). A different
-        /// list (the page's account, strategy or instrument changed) starts the filters over.
+        /// list (the page's account, strategy or instrument changed) starts the filters over, except the ranking: it
+        /// fits any list, so the best trades stay on show while going from one instrument to the next.
         /// </summary>
         [Parameter, EditorRequired] public IReadOnlyList<DashboardTrade> Trades { get; set; } = [];
 
@@ -41,6 +43,7 @@ namespace TradingTools.Blazor.Components.Pages
         private int _lastXTrades = 20;
         private DateTime? _filterFrom;
         private DateTime? _filterTo;
+        private TradeRanking? _filterRanking;
         private int _currentPage; // 0-based, bound to the grid's pager
 
         protected override void OnParametersSet()
@@ -78,8 +81,8 @@ namespace TradingTools.Blazor.Components.Pages
             (_filterStrategy == All || t.Strategy.ToString() == _filterStrategy)
             && (_filterTimeFrame == All || t.TimeFrame.ToString() == _filterTimeFrame);
 
-        /// <summary>The grid's trades after all filters, oldest first.</summary>
-        private List<DashboardTrade> FilteredTradesChronological
+        /// <summary>The grid's trades after all filters, in the order of its rows: the newest first, or number 1 of the ranking first.</summary>
+        private List<DashboardTrade> FilteredTrades
         {
             get
             {
@@ -87,8 +90,11 @@ namespace TradingTools.Blazor.Components.Pages
                     .Where(MatchesStrategyAndTimeFrame)
                     .Where(t => _filterSampleSizeId == 0 || t.SampleSizeId == _filterSampleSizeId);
 
-                return [.. RecentTradesFilter.Apply(trades, ToDateOnly(_filterFrom), ToDateOnly(_filterTo),
-                    _filterPeriod, _lastXTrades, DateOnly.FromDateTime(DateTime.Today))];
+                var filtered = RecentTradesFilter.Apply(trades, ToDateOnly(_filterFrom), ToDateOnly(_filterTo),
+                    _filterPeriod, _lastXTrades, DateOnly.FromDateTime(DateTime.Today));
+
+                // The ranking comes last: with "Last X trades" it's the best of those.
+                return [.. _filterRanking is { } ranking ? TradeRankings.Rank(ranking, filtered, t => t.RankingFigures) : filtered.Reverse()];
             }
         }
 

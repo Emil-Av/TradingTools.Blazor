@@ -1,6 +1,7 @@
 using Models.Trades;
 using Shared.Enums;
 using TradingTools.Blazor.Services;
+using TradingTools.Blazor.Services.Settings;
 
 namespace TradingTools.Blazor.Tests
 {
@@ -24,7 +25,7 @@ namespace TradingTools.Blazor.Tests
             T(7, 12, 1, "US500", EOutcome.Loss),
         ];
 
-        private static IEnumerable<int> Ids(TradeFilter filter) => filter.Apply(Trades).Select(t => t.Id);
+        private static IEnumerable<int> Ids(TradeFilter filter) => filter.Apply(Trades, SpreadTable.None).Select(t => t.Id);
 
         private static DateOnly D(int month, int day) => new(2026, month, day);
 
@@ -68,7 +69,7 @@ namespace TradingTools.Blazor.Tests
         public void The_selected_year_limits_every_filter_but_is_none_by_itself()
         {
             SRS[] trades = [T(1, 12, 30, "DAX", EOutcome.Win), new() { Id = 2, Date = new DateOnly(2027, 1, 4), Symbol = "DAX", Outcome = EOutcome.Win }];
-            IEnumerable<int> In(TradeFilter filter) => filter.Apply(trades).Select(t => t.Id);
+            IEnumerable<int> In(TradeFilter filter) => filter.Apply(trades, SpreadTable.None).Select(t => t.Id);
 
             new TradeFilter(Year: Y(2027)).IsSet.Should().BeFalse();
             In(new TradeFilter(AllDates: true, Year: Y(2026))).Should().Equal(1);
@@ -86,8 +87,8 @@ namespace TradingTools.Blazor.Tests
             SRS[] trades = [new() { Id = 1, Date = new DateOnly(2027, 1, 4) }, new() { Id = 2, Date = new DateOnly(2027, 1, 9) }];
             var years = new TradingYears([(2026, new DateOnly(2027, 1, 8))], 2027);
 
-            new TradeFilter(AllDates: true, Year: years.Get(2026)).Apply(trades).Select(t => t.Id).Should().Equal(1);
-            new TradeFilter(AllDates: true, Year: years.Get(2027)).Apply(trades).Select(t => t.Id).Should().Equal(2);
+            new TradeFilter(AllDates: true, Year: years.Get(2026)).Apply(trades, SpreadTable.None).Select(t => t.Id).Should().Equal(1);
+            new TradeFilter(AllDates: true, Year: years.Get(2027)).Apply(trades, SpreadTable.None).Select(t => t.Id).Should().Equal(2);
         }
 
         [Fact]
@@ -118,7 +119,7 @@ namespace TradingTools.Blazor.Tests
         {
             var trades = new[] { T(1, 3, 1, " dax ", EOutcome.Win), T(2, 3, 2, "Dax", EOutcome.Win), T(3, 3, 3, "DAX40", EOutcome.Win), T(4, 3, 4, "", EOutcome.Win) };
 
-            new TradeFilter(Symbol: ESymbol.DAX).Apply(trades).Select(t => t.Id).Should().Equal(1, 2);
+            new TradeFilter(Symbol: ESymbol.DAX).Apply(trades, SpreadTable.None).Select(t => t.Id).Should().Equal(1, 2);
         }
 
         [Fact]
@@ -151,7 +152,7 @@ namespace TradingTools.Blazor.Tests
         {
             var trades = new[] { T(3, 5, 5, "DAX", EOutcome.Win, 30), T(2, 5, 5, "DAX", EOutcome.Win, 10), T(1, 5, 5, "DAX", EOutcome.Win, 10) };
 
-            new TradeFilter(AllDates: true).Apply(trades).Select(t => t.Id).Should().Equal(1, 2, 3);
+            new TradeFilter(AllDates: true).Apply(trades, SpreadTable.None).Select(t => t.Id).Should().Equal(1, 2, 3);
         }
 
         [Theory]

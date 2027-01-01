@@ -32,6 +32,12 @@ namespace TradingTools.Blazor.Services.Dashboard
         /// <summary>The year its sample size started in: the sample sizes are numbered per year.</summary>
         public int SampleSizeYear { get; init; }
 
+        /// <summary>How many points further a winner went after its exit; null when it missed nothing (see <see cref="TradeRankings.MissedPoints"/>).</summary>
+        public double? MissedPoints { get; init; }
+
+        /// <summary>What the Ranking filter compares.</summary>
+        public RankingFigures RankingFigures => new(Outcome, Euro, MissedPoints);
+
         /// <summary>Positions added to the trade while it was open; they count towards this one trade.</summary>
         public IReadOnlyList<DashboardAddOn> AddOns { get; init; } = [];
 

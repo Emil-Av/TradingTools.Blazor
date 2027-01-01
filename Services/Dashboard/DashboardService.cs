@@ -54,6 +54,7 @@ namespace TradingTools.Blazor.Services.Dashboard
                     t.Outcome)
                 {
                     SampleSizeYear = years.YearOf(t.SampleSizeId)!.Value,
+                    MissedPoints = TradeRankings.MissedPoints(t),
                     AddOns = [.. t.AddOns
                         .OrderBy(a => a.Id)
                         .Select(a => new DashboardAddOn(TradeResults.AddOnPointsAfterSpread(t, a, spreads.For(t.Symbol)), a.Volume))]
