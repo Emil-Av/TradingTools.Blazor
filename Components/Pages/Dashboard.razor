@@ -6,9 +6,23 @@
 
 <div class="app-content">
 
-    <TopBar Title="Dashboard" Subtitle="@($"{DashboardSelection.StrategyLabel(_strategy)} · {DateTime.Now.ToString("dddd, MMMM d", System.Globalization.CultureInfo.InvariantCulture)}")">
-        <TradeSelectionSwitch @bind-SelectedStrategy="_strategy" @bind-SelectedStrategy:after="RefreshAsync"
-                              @bind-SelectedAccount="_account" @bind-SelectedAccount:after="RefreshAsync" />
+    <TopBar Title="Dashboard" Subtitle="@($"{SelectionLabel} · {DateTime.Now.ToString("dddd, MMMM d", System.Globalization.CultureInfo.InvariantCulture)}")">
+        @* Strategy and instrument filter everything but the equity curve, which is always the whole account. *@
+        <MudSelect T="string" Value="@(_strategy?.ToString() ?? All)" ValueChanged="OnStrategyChanged" Label="Strategy" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Style="width:140px; flex:0 0 auto;">
+            <MudSelectItem Value="@All">All</MudSelectItem>
+            @foreach (var strategy in DashboardSelection.Strategies.OfType<Strategy>())
+            {
+                <MudSelectItem Value="@strategy.ToString()">@DashboardSelection.StrategyLabel(strategy)</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="string" Value="@(_symbol ?? All)" ValueChanged="OnSymbolChanged" Label="Instrument" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Style="width:140px; flex:0 0 auto;">
+            <MudSelectItem Value="@All">All</MudSelectItem>
+            @foreach (var symbol in _symbols)
+            {
+                <MudSelectItem Value="@symbol">@symbol</MudSelectItem>
+            }
+        </MudSelect>
+        <AccountSwitch SelectedAccount="_account" SelectedAccountChanged="OnAccountChangedAsync" />
     </TopBar>
 
     @if (_loading)
@@ -20,7 +34,7 @@
         <div class="app-card" style="padding:48px; text-align:center;">
             <MudText Typo="Typo.h6">No trades yet</MudText>
             <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary); margin-top:6px;">
-                Closed @DashboardSelection.StrategyLabel(_strategy) trades on the @MyEnumConverter.TradeTypeFromEnum(_account) account will show up here.
+                Closed trades on the @MyEnumConverter.AccountLabel(_account) account will show up here.
             </MudText>
         </div>
     }
@@ -39,8 +53,8 @@
                 </div>
                 <div class="app-ledger-cell">
                     <span class="app-label">Avg win</span>
-                    <span class="app-ledger-value app-gain">@(s.AvgWinPoints is { } w ? DashboardFormat.SignedPoints(w) : "—")</span>
-                    <span class="app-ledger-sub">per winning trade</span>
+                    <span class="app-ledger-value app-gain">@(s.AvgWinEuro is { } w ? DashboardFormat.SignedEuro(w) : "—")</span>
+                    <span class="app-ledger-sub">@AveragePointsLabel(s.AvgWinPoints)per winning trade</span>
                 </div>
             </div>
 
@@ -53,8 +67,8 @@
             <div class="app-ledger-side right">
                 <div class="app-ledger-cell">
                     <span class="app-label">Avg loss</span>
-                    <span class="app-ledger-value app-loss">@(s.AvgLossPoints is { } l ? DashboardFormat.SignedPoints(l) : "—")</span>
-                    <span class="app-ledger-sub">per losing trade</span>
+                    <span class="app-ledger-value app-loss">@(s.AvgLossEuro is { } l ? DashboardFormat.SignedEuro(l) : "—")</span>
+                    <span class="app-ledger-sub">@AveragePointsLabel(s.AvgLossPoints)per losing trade</span>
                 </div>
                 <div class="app-ledger-cell">
                     <span class="app-label">Worst streak</span>
@@ -116,9 +130,9 @@
                 <EquityChart Points="_equityView.Points" StartBalance="_equityView.StartBalance" />
                 <div style="font-size:11.5px; color:var(--app-text-secondary); margin-top:8px;">
                     Each trade: points &times; volume = euro won or lost, add-ons included (each with its own volume).
-                    @if (s.TradesWithoutResult > 0)
+                    @if (_accountTradesWithoutResult > 0)
                     {
-                        <span>@s.TradesWithoutResult trade(s) without points or volume recorded are left out of the money figures.</span>
+                        <span>@_accountTradesWithoutResult trade(s) without points or volume recorded are left out of the money figures.</span>
                     }
                 </div>
             </section>
@@ -129,12 +143,13 @@
                 {
                     <PerformanceBreakdown Title="By strategy" Rows="_byStrategy" />
                 }
+                @* Every instrument, also while one is selected: to compare it with the others. *@
                 <PerformanceBreakdown Title="By symbol" Rows="_bySymbol" />
             </section>
         </div>
 
-        @* The filters only affect the grid, not the figures above it. *@
-        <RecentTradesPanel Trades="_accountTrades" Title="Recent trades" ShowStrategyFilter="_strategy is null" />
+        @* The filters of the grid only affect the grid, not the figures above it. *@
+        <RecentTradesPanel Trades="_selectedTrades" Title="Recent trades" ShowStrategyFilter="_strategy is null" />
     }
 
 </div>

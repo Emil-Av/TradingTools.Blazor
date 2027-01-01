@@ -4,7 +4,7 @@ namespace Models
 {
     /// <summary>
     /// App-wide preferences, kept in a single row. For now: which account the app works with by default - the
-    /// Dashboard, the History, the Data check and the Trades pages all show that account (Demo Trading or Trade,
+    /// Dashboard, the History, the Data check and the Trades pages all show that account (Demo or Real,
     /// i.e. real). No row means the demo account.
     /// </summary>
     public class AppPreference

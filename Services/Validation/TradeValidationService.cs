@@ -36,7 +36,7 @@ namespace TradingTools.Blazor.Services.Validation
     }
 
     /// <summary>
-    /// Validates every trade of the default account (the Settings page: Demo Trading or Trade) except the most
+    /// Validates every trade of the default account (the Settings page: Demo or Real) except the most
     /// recent one of that account, which may still be open.
     /// </summary>
     public class TradeValidationService(IUnitOfWork unitOfWork, ISettingsService settings, TimeProvider timeProvider) : ITradeValidationService
@@ -47,7 +47,7 @@ namespace TradingTools.Blazor.Services.Validation
 
         public async Task<TradeValidationReport> ValidateAllAsync(CancellationToken cancellationToken = default)
         {
-            // Only the default account's trades (Demo Trading or Trade): the other account isn't looked at.
+            // Only the default account's trades (Demo or Real): the other account isn't looked at.
             var account = await _settings.GetDefaultAccountAsync(cancellationToken);
 
             var trades = await _unitOfWork.BaseTrade.GetAllAsync(

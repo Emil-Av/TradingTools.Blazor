@@ -55,7 +55,7 @@ namespace TradingTools.Blazor.Components.Pages
 
         protected override async Task OnInitializedAsync()
         {
-            // A new trade starts on the default account (Settings): Demo Trading or Trade. It can still be changed above.
+            // A new trade starts on the default account (Settings): Demo or Real. It can still be changed above.
             await using var scope = ScopeFactory.CreateAsyncScope();
             _sizeData.SampleSizeType = await scope.ServiceProvider.GetRequiredService<ISettingsService>().GetDefaultAccountAsync();
         }

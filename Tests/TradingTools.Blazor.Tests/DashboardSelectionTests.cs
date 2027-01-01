@@ -4,7 +4,7 @@ using static TradingTools.Blazor.Tests.TestTrades;
 
 namespace TradingTools.Blazor.Tests
 {
-    /// <summary>The dashboard's account and strategy switches.</summary>
+    /// <summary>The dashboard's account, strategy and instrument filters.</summary>
     public class DashboardSelectionTests
     {
         private static DashboardTrade On(SampleSizeType account, Strategy strategy, int day) =>
@@ -47,6 +47,36 @@ namespace TradingTools.Blazor.Tests
             DashboardSelection.Strategies.Should().Equal(null, Strategy.SRS, Strategy.Espresso);
             DashboardSelection.Strategies.Select(DashboardSelection.StrategyLabel).Should().Equal("SRS & Espresso", "SRS", "Espresso");
         }
+
+        private static readonly DashboardTrade[] SymbolTrades =
+        [
+            Win(symbol: "US500", strategy: Strategy.SRS), Win(symbol: "DAX", strategy: Strategy.SRS), Loss(symbol: "DAX", strategy: Strategy.Espresso),
+            Loss(symbol: "DAX", strategy: Strategy.SRS), Win(symbol: "NASDAQ", strategy: Strategy.Espresso),
+            Win(symbol: "DOW", strategy: Strategy.SRS) with { AccountType = SampleSizeType.Trade },
+        ];
+
+        [Fact]
+        public void A_single_instrument_with_one_strategy_or_both()
+        {
+            DashboardSelection.Select(SymbolTrades, SampleSizeType.DemoTrading, Strategy.SRS, "DAX").Should().Equal(SymbolTrades[1], SymbolTrades[3]);
+            DashboardSelection.Select(SymbolTrades, SampleSizeType.DemoTrading, strategy: null, "DAX").Should().Equal(SymbolTrades[1], SymbolTrades[2], SymbolTrades[3]);
+        }
+
+        [Fact]
+        public void Only_instruments_traded_with_the_account_and_strategy_are_offered()
+        {
+            DashboardSelection.Symbols(SymbolTrades, SampleSizeType.DemoTrading, strategy: null).Should().Equal("DAX", "NASDAQ", "US500");
+            DashboardSelection.Symbols(SymbolTrades, SampleSizeType.DemoTrading, Strategy.SRS).Should().Equal("DAX", "US500");
+            DashboardSelection.Symbols(SymbolTrades, SampleSizeType.Trade, Strategy.SRS).Should().Equal("DOW");
+            DashboardSelection.Symbols(SymbolTrades, SampleSizeType.Trade, Strategy.Espresso).Should().BeEmpty();
+        }
+
+        [Theory]
+        [InlineData("DAX", "DAX")]
+        [InlineData("NASDAQ", null)] // not traded with SRS: back to every instrument
+        [InlineData(null, null)]
+        public void A_selected_instrument_is_dropped_when_it_is_no_longer_offered(string? selected, string? expected) =>
+            DashboardSelection.KeepIfOffered(selected, DashboardSelection.Symbols(SymbolTrades, SampleSizeType.DemoTrading, Strategy.SRS)).Should().Be(expected);
 
         [Fact]
         public void Stats_follow_the_selected_strategy()

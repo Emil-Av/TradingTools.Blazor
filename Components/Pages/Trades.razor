@@ -67,7 +67,7 @@ else if (_vm is not null && Filtering && CurrentTradeObj is null)
     <div class="app-card" style="padding:48px; text-align:center;">
         <MudText Typo="Typo.h6">No trades match the filters</MudText>
         <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary); margin-top:6px;">
-            @MyEnumConverter.StrategyFromEnum(_vm.CurrentSampleSize.Strategy) · @MyEnumConverter.TimeFrameFromEnum(_vm.CurrentSampleSize.TimeFrame) · @MyEnumConverter.TradeTypeFromEnum(_vm.CurrentSampleSize.SampleSizeType) has no trades for @_filter!.Describe().
+            @MyEnumConverter.StrategyFromEnum(_vm.CurrentSampleSize.Strategy) · @MyEnumConverter.TimeFrameFromEnum(_vm.CurrentSampleSize.TimeFrame) · @MyEnumConverter.AccountLabel(_vm.CurrentSampleSize.SampleSizeType) has no trades for @_filter!.Describe().
         </MudText>
     </div>
 }
@@ -109,8 +109,8 @@ else
                 }
             </MudSelect>
             <MudSelect T="SampleSizeType" Value="_vm.CurrentSampleSize.SampleSizeType" ValueChanged="ChangeType" Dense="true" Variant="Variant.Outlined" Style="min-width:150px;">
-                <MudSelectItem Value="SampleSizeType.Trade">Type: Trade</MudSelectItem>
-                <MudSelectItem Value="SampleSizeType.DemoTrading">Type: Demo Trading</MudSelectItem>
+                <MudSelectItem Value="SampleSizeType.Trade">Type: Real</MudSelectItem>
+                <MudSelectItem Value="SampleSizeType.DemoTrading">Type: Demo</MudSelectItem>
                 <MudSelectItem Value="SampleSizeType.PaperTrade">Type: Paper Trade</MudSelectItem>
             </MudSelect>
             <MudSelect T="TimeFrame" Value="_vm.CurrentSampleSize.TimeFrame" ValueChanged="ChangeTimeFrame" Dense="true" Variant="Variant.Outlined" Style="min-width:140px;">

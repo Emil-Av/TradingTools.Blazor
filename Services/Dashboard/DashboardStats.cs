@@ -13,6 +13,10 @@ namespace TradingTools.Blazor.Services.Dashboard
 
         public sealed record Streak(EOutcome? Outcome, int Length);
 
+        /// <param name="AvgWinEuro">Average euro result of the winning trades, add-ons included.</param>
+        /// <param name="AvgLossEuro">The same for the losing trades (negative).</param>
+        /// <param name="AvgWinPoints">The same as <paramref name="AvgWinEuro"/> in points. Only meaningful for the trades of one strategy on one instrument: a DAX point and a US500 point can't be averaged.</param>
+        /// <param name="AvgLossPoints">The same for the losing trades (negative).</param>
         public sealed record Summary(
             int Wins,
             int Losses,
@@ -20,6 +24,8 @@ namespace TradingTools.Blazor.Services.Dashboard
             double? WinRate,
             double NetEuro,
             double Balance,
+            double? AvgWinEuro,
+            double? AvgLossEuro,
             double? AvgWinPoints,
             double? AvgLossPoints,
             Streak CurrentStreak,
@@ -43,10 +49,6 @@ namespace TradingTools.Blazor.Services.Dashboard
 
             double netEuro = trades.Sum(t => t.Euro ?? 0); // unrounded; rounded to cents only when reported
 
-            // A trade's points include its add-ons: it's still one trade, with one combined result.
-            var winPoints = trades.Where(t => t.Outcome == EOutcome.Win && t.TotalPoints is not null).Select(t => t.TotalPoints!.Value).ToList();
-            var lossPoints = trades.Where(t => t.Outcome == EOutcome.Loss && t.TotalPoints is not null).Select(t => t.TotalPoints!.Value).ToList();
-
             var (current, bestWin, worstLoss) = Streaks(trades);
 
             return new Summary(
@@ -56,13 +58,22 @@ namespace TradingTools.Blazor.Services.Dashboard
                 winRate,
                 Cents(netEuro),
                 Cents(startingBalance + netEuro),
-                winPoints.Count == 0 ? null : winPoints.Average(),
-                lossPoints.Count == 0 ? null : lossPoints.Average(),
+                AverageOf(trades, EOutcome.Win, t => t.Euro),
+                AverageOf(trades, EOutcome.Loss, t => t.Euro),
+                AverageOf(trades, EOutcome.Win, t => t.TotalPoints),
+                AverageOf(trades, EOutcome.Loss, t => t.TotalPoints),
                 current,
                 bestWin,
                 worstLoss,
                 trades.Count(t => t.Euro is null));
         }
+
+        /// <summary>
+        /// The average result of the trades with this outcome. A trade's result includes its add-ons: it's still one
+        /// trade, with one combined result. Trades whose result isn't known are left out; null when none is left.
+        /// </summary>
+        private static double? AverageOf(IEnumerable<DashboardTrade> trades, EOutcome outcome, Func<DashboardTrade, double?> result) =>
+            trades.Where(t => t.Outcome == outcome).Average(result);
 
         /// <summary>
         /// Breakeven trades are skipped entirely. A trade whose outcome differs from the previous

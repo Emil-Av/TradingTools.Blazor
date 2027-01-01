@@ -1,8 +1,8 @@
 @using TradingTools.Blazor.Services.Dashboard
 @using SharedEnums.Enums
 @using Shared.Enums
-@* The two switches in the heading of the Dashboard and History pages: which strategy (both or one) and which
-   account (Trade or Demo Trading), used as
+@* The two switches in the heading of the History page: which strategy (both or one) and which
+   account (Real or Demo), used as
    <TradeSelectionSwitch @bind-SelectedStrategy="_strategy" @bind-SelectedStrategy:after="Refresh"
                          @bind-SelectedAccount="_account" @bind-SelectedAccount:after="Refresh" /> *@
 <div class="app-seg-group">
@@ -14,14 +14,7 @@
             </button>
         }
     </div>
-    <div class="app-seg" role="group" aria-label="Account">
-        @foreach (var account in DashboardSelection.Accounts)
-        {
-            <button type="button" aria-pressed="@(account == SelectedAccount ? "true" : "false")" @onclick="() => SelectedAccountChanged.InvokeAsync(account)">
-                @MyEnumConverter.TradeTypeFromEnum(account)
-            </button>
-        }
-    </div>
+    <AccountSwitch SelectedAccount="SelectedAccount" SelectedAccountChanged="SelectedAccountChanged" />
 </div>
 
 @code {

@@ -85,8 +85,8 @@ namespace TradingTools.Blazor.Tests.AddOns
 
             summary.Wins.Should().Be(2);
             summary.Losses.Should().Be(1);
-            summary.AvgWinPoints.Should().Be(25);   // (40 + 10) / 2
-            summary.AvgLossPoints.Should().Be(-16);
+            summary.AvgWinEuro.Should().Be(25);   // (40 + 10) / 2
+            summary.AvgLossEuro.Should().Be(-16);
             summary.NetEuro.Should().Be(34);
             summary.Balance.Should().Be(DashboardStats.DefaultStartingBalance + 34);
         }

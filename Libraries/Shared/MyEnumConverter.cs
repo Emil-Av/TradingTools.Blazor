@@ -93,6 +93,15 @@ namespace Shared
             }
         }
 
+        /// <summary>The name of an account as the app shows it: "Real", "Demo", or the type's name for the others.</summary>
+        public static string AccountLabel(SampleSizeType account) => account switch
+        {
+            SampleSizeType.Trade => "Real",
+            SampleSizeType.DemoTrading => "Demo",
+            _ => TradeTypeFromEnum(account)
+        };
+
+        /// <summary>The stored name of the type. Folders of saved screenshots are named after it, so it must not change; for display see <see cref="AccountLabel"/>.</summary>
         public static string TradeTypeFromEnum(SampleSizeType tradeType)
         {
             Dictionary<SampleSizeType, string> tradeTypes = new()

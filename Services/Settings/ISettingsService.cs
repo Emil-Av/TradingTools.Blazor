@@ -24,7 +24,7 @@ namespace TradingTools.Blazor.Services.Settings
         /// <summary>The account the app works with until another is chosen: the demo account.</summary>
         public const SampleSizeType Account = SampleSizeType.DemoTrading;
 
-        /// <summary>The accounts to choose from: Demo Trading and Trade (real). Paper trading is no longer used.</summary>
+        /// <summary>The accounts to choose from: Demo and Real. Paper trading is no longer used.</summary>
         public static readonly IReadOnlyList<SampleSizeType> Accounts = [SampleSizeType.Trade, SampleSizeType.DemoTrading];
     }
 
@@ -37,7 +37,7 @@ namespace TradingTools.Blazor.Services.Settings
         /// </summary>
         Task<SampleSizeType> GetDefaultAccountAsync(CancellationToken cancellationToken = default);
 
-        /// <summary>Chooses the default account (Demo Trading or Trade). The Data check is run again for it.</summary>
+        /// <summary>Chooses the default account (Demo or Real). The Data check is run again for it.</summary>
         Task SaveDefaultAccountAsync(SampleSizeType account, CancellationToken cancellationToken = default);
 
         /// <summary>The spread of every instrument, in points.</summary>

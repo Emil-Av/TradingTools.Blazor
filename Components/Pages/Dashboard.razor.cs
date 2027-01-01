@@ -14,15 +14,25 @@ namespace TradingTools.Blazor.Components.Pages
         [Inject] private ISettingsService SettingsService { get; set; } = default!;
 
         private bool _loading = true;
+        private bool _accountLoading = true; // the account can't be changed meanwhile: the queries share one database context
 
         // Every SRS/Espresso trade, oldest first. The dashboard shows one account at a time (each is a
-        // separate account starting from its account amount on the Settings page), with both strategies or one.
+        // separate account starting from its account amount on the Settings page), with both strategies or one,
+        // and every instrument or one.
         private List<DashboardTrade> _allTrades = [];
         private SampleSizeType _account = DashboardSelection.DefaultAccount;
         private Strategy? _strategy; // null = SRS and Espresso together
+        private string? _symbol; // null = every instrument
+        private List<string> _symbols = []; // to choose from: those traded with the selected account and strategy
 
-        /// <summary>The selected account's trades of the selected strategy - everything on the page is based on these.</summary>
+        private const string All = "All";
+
+        /// <summary>Every trade of the selected account. The equity curve is the account's, so it doesn't follow the strategy and the instrument.</summary>
         private List<DashboardTrade> _accountTrades = [];
+        private int _accountTradesWithoutResult;
+
+        /// <summary>The account's trades of the selected strategy and instrument: the key figures, the breakdowns (by symbol: of every instrument) and the grid.</summary>
+        private List<DashboardTrade> _selectedTrades = [];
 
         private DashboardStats.Summary? _summary;
         private List<DashboardStats.Breakdown> _byStrategy = [];
@@ -40,24 +50,78 @@ namespace TradingTools.Blazor.Components.Pages
         {
             _allTrades = await DashboardService.GetTradesAsync();
             // The page opens on the default account (Settings); the switch in the heading still lets you look at the other one.
-            _account = await SettingsService.GetDefaultAccountAsync();
-            await RefreshAsync();
+            await LoadAccountAsync(await SettingsService.GetDefaultAccountAsync());
             _loading = false;
+            _accountLoading = false;
         }
 
-        /// <summary>The account or strategy changed: everything on the page is worked out again.</summary>
-        private async Task RefreshAsync()
+        private async Task OnAccountChangedAsync(SampleSizeType account)
         {
-            _accountTrades = DashboardSelection.Select(_allTrades, _account, _strategy);
-            _accountSettings = await SettingsService.GetAccountAsync(_account);
+            if (_accountLoading || account == _account) return;
 
-            _summary = DashboardStats.Summarize(_accountTrades, _accountSettings.Amount);
-            _byStrategy = DashboardStats.BreakdownBy(_accountTrades, t => MyEnumConverter.StrategyFromEnum(t.Strategy));
-            _bySymbol = DashboardStats.BreakdownBy(_accountTrades, t => t.Symbol);
+            _accountLoading = true;
+            try
+            {
+                await LoadAccountAsync(account);
+            }
+            finally
+            {
+                _accountLoading = false;
+            }
+        }
+
+        /// <summary>Shows the account. Nothing on the page changes until its settings are loaded, so it never shows figures of two accounts.</summary>
+        private async Task LoadAccountAsync(SampleSizeType account)
+        {
+            var settings = await SettingsService.GetAccountAsync(account);
+            _account = account;
+            _accountSettings = settings;
+            Recalculate();
+        }
+
+        /// <summary>
+        /// The account, strategy or instrument changed: the page is worked out again. Nothing is awaited here: the page would
+        /// be drawn in between, with the old figures under the new selection.
+        /// </summary>
+        private void Recalculate()
+        {
+            // An instrument that wasn't traded with this account and strategy would leave the page empty: back to all of them.
+            _symbols = DashboardSelection.Symbols(_allTrades, _account, _strategy);
+            _symbol = DashboardSelection.KeepIfOffered(_symbol, _symbols);
+
+            _accountTrades = DashboardSelection.Select(_allTrades, _account, strategy: null);
+            _accountTradesWithoutResult = _accountTrades.Count(t => t.Euro is null);
+            _selectedTrades = DashboardSelection.Select(_allTrades, _account, _strategy, _symbol);
+
+            _summary = DashboardStats.Summarize(_selectedTrades, _accountSettings.Amount);
+            _byStrategy = DashboardStats.BreakdownBy(_selectedTrades, t => MyEnumConverter.StrategyFromEnum(t.Strategy));
+            _bySymbol = DashboardStats.BreakdownBy(DashboardSelection.Select(_allTrades, _account, _strategy), t => t.Symbol); // not limited to the selected instrument
             BuildEquity();
         }
 
-        /// <summary>The curve (and its figures) for the chosen scope and date range.</summary>
+        private void OnStrategyChanged(string value)
+        {
+            _strategy = value == All ? null : Enum.Parse<Strategy>(value);
+            Recalculate();
+        }
+
+        private void OnSymbolChanged(string value)
+        {
+            _symbol = value == All ? null : value;
+            Recalculate();
+        }
+
+        /// <summary>What the page is filtered to, e.g. "SRS &amp; Espresso" or "SRS · DAX".</summary>
+        private string SelectionLabel => DashboardSelection.StrategyLabel(_strategy) + (_symbol is null ? "" : $" · {_symbol}");
+
+        /// <summary>
+        /// The average in points in front of "per winning/losing trade", e.g. "+110.2 pts ". Only with one strategy and one
+        /// instrument selected: points of different instruments aren't worth the same, so an average over them means nothing.
+        /// </summary>
+        private string AveragePointsLabel(double? points) =>
+            _strategy is not null && _symbol is not null && points is { } p ? $"{DashboardFormat.SignedPoints(p)} " : "";
+
+        /// <summary>The account's curve (and its figures) for the chosen scope and date range.</summary>
         private void BuildEquity() =>
             _equityView = EquityCurves.Build(_accountTrades, _accountSettings, _scope, ToDateOnly(_equityFrom), ToDateOnly(_equityTo));
 

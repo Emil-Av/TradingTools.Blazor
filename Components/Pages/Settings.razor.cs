@@ -51,7 +51,7 @@ namespace TradingTools.Blazor.Components.Pages
             {
                 await SettingsService.SaveDefaultAccountAsync(account);
                 _defaultAccount = account;
-                Snackbar.Add($"Default account: {(account == SampleSizeType.DemoTrading ? "Demo" : "Real")}.", Severity.Success);
+                Snackbar.Add($"Default account: {Shared.MyEnumConverter.AccountLabel(account)}.", Severity.Success);
             }
             catch (Exception ex)
             {
@@ -79,7 +79,7 @@ namespace TradingTools.Blazor.Components.Pages
                 {
                     if (_amounts[account] is not > 0)
                     {
-                        Snackbar.Add($"The {Shared.MyEnumConverter.TradeTypeFromEnum(account)} account amount must be more than 0.", Severity.Error);
+                        Snackbar.Add($"The {Shared.MyEnumConverter.AccountLabel(account)} account amount must be more than 0.", Severity.Error);
                         return;
                     }
                 }
@@ -115,7 +115,7 @@ namespace TradingTools.Blazor.Components.Pages
             }
 
             double amount = _amounts[account]!.Value;
-            string name = Shared.MyEnumConverter.TradeTypeFromEnum(account);
+            string name = Shared.MyEnumConverter.AccountLabel(account);
 
             bool? confirmed = await DialogService.ShowMessageBoxAsync(
                 $"Reset the {name} equity curve?",

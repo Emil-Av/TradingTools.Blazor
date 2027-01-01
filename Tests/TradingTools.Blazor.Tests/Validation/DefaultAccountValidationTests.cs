@@ -7,7 +7,7 @@ using TradingTools.Blazor.Services.Validation;
 
 namespace TradingTools.Blazor.Tests.Validation
 {
-    /// <summary>The Data check covers the trades of the default account (Demo Trading or Trade) and nothing else.</summary>
+    /// <summary>The Data check covers the trades of the default account (Demo or Real) and nothing else.</summary>
     public class DefaultAccountValidationTests
     {
         private static readonly DateTimeOffset Now = new(2026, 10, 4, 9, 0, 0, TimeSpan.Zero);

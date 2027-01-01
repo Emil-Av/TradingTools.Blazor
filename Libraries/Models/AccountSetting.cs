@@ -3,7 +3,7 @@ using SharedEnums.Enums;
 namespace Models
 {
     /// <summary>
-    /// The account amount of one account (Trade, Demo Trading, ...) in euro: where its equity curve starts. It
+    /// The account amount of one account (Real, Demo, ...) in euro: where its equity curve starts. It
     /// used to be a fixed 2000. A reset of the equity curve (<see cref="EquityReset"/>) starts a new curve from
     /// the amount entered then.
     /// </summary>

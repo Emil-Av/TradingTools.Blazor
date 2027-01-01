@@ -4,7 +4,7 @@ using static TradingTools.Blazor.Tests.TestTrades;
 
 namespace TradingTools.Blazor.Tests
 {
-    /// <summary>The KPI tiles: win rate, net P&amp;L / balance, average win and loss in points.</summary>
+    /// <summary>The KPI tiles: win rate, net P&amp;L / balance, average win and loss in euro.</summary>
     public class SummaryTests
     {
         [Fact]
@@ -18,8 +18,8 @@ namespace TradingTools.Blazor.Tests
             s.WinRate.Should().BeNull();
             s.NetEuro.Should().Be(0);
             s.Balance.Should().Be(2000);
-            s.AvgWinPoints.Should().BeNull();
-            s.AvgLossPoints.Should().BeNull();
+            s.AvgWinEuro.Should().BeNull();
+            s.AvgLossEuro.Should().BeNull();
             s.TradesWithoutResult.Should().Be(0);
         }
 
@@ -133,24 +133,46 @@ namespace TradingTools.Blazor.Tests
         #region Average win / loss in points
 
         [Fact]
-        public void Average_win_is_the_mean_of_winning_points()
+        public void Averages_in_points_ignore_the_volume()
+        {
+            var s = DashboardStats.Summarize([Win(10, volume: 100), Win(30, volume: 1), Loss(-8, volume: 5), Loss(-34, volume: 1)]);
+
+            s.AvgWinPoints.Should().BeApproximately(20, Precision);
+            s.AvgLossPoints.Should().BeApproximately(-21, Precision);
+        }
+
+        [Fact]
+        public void Averages_in_points_skip_unknown_points_but_not_a_missing_volume()
+        {
+            var s = DashboardStats.Summarize([Win(40, volume: null), Win(20), WithoutPoints(EOutcome.Win), WithoutPoints(EOutcome.Loss)]);
+
+            s.AvgWinPoints.Should().BeApproximately(30, Precision);
+            s.AvgLossPoints.Should().BeNull();
+        }
+
+        #endregion
+
+        #region Average win / loss in euro
+
+        [Fact]
+        public void Average_win_is_the_mean_of_the_winning_trades()
         {
             DashboardStats.Summarize([Win(36), Win(20), Win(10), Loss(-50)])
-                .AvgWinPoints.Should().BeApproximately(22, Precision);
+                .AvgWinEuro.Should().BeApproximately(22, Precision);
         }
 
         [Fact]
-        public void Average_loss_is_the_mean_of_losing_points_and_negative()
+        public void Average_loss_is_the_mean_of_the_losing_trades_and_negative()
         {
             DashboardStats.Summarize([Loss(-8), Loss(-34), Win(100)])
-                .AvgLossPoints.Should().BeApproximately(-21, Precision);
+                .AvgLossEuro.Should().BeApproximately(-21, Precision);
         }
 
         [Fact]
-        public void Averages_are_in_points_so_volume_does_not_weight_them()
+        public void Averages_are_in_euro_so_the_volume_counts()
         {
             DashboardStats.Summarize([Win(10, volume: 100), Win(30, volume: 1)])
-                .AvgWinPoints.Should().BeApproximately(20, Precision, "in euro this would be 1000 and 30; in points it's a plain (10 + 30) / 2");
+                .AvgWinEuro.Should().BeApproximately(515, Precision, "(10 x 100 + 30 x 1) / 2");
         }
 
         [Fact]
@@ -158,15 +180,15 @@ namespace TradingTools.Blazor.Tests
         {
             var s = DashboardStats.Summarize([Win(40), WithoutPoints(EOutcome.Win), Loss(-10), WithoutPoints(EOutcome.Loss)]);
 
-            s.AvgWinPoints.Should().BeApproximately(40, Precision);
-            s.AvgLossPoints.Should().BeApproximately(-10, Precision);
+            s.AvgWinEuro.Should().BeApproximately(40, Precision);
+            s.AvgLossEuro.Should().BeApproximately(-10, Precision);
         }
 
         [Fact]
-        public void Averages_include_trades_without_volume_since_points_are_known()
+        public void Averages_skip_trades_without_volume_since_their_euro_is_unknown()
         {
             DashboardStats.Summarize([Win(40, volume: null), Win(20, volume: 1)])
-                .AvgWinPoints.Should().BeApproximately(30, Precision);
+                .AvgWinEuro.Should().BeApproximately(20, Precision);
         }
 
         [Fact]
@@ -174,14 +196,14 @@ namespace TradingTools.Blazor.Tests
         {
             var s = DashboardStats.Summarize([Win(30), Breakeven(), Breakeven(), Loss(-10), Breakeven()]);
 
-            s.AvgWinPoints.Should().BeApproximately(30, Precision);
-            s.AvgLossPoints.Should().BeApproximately(-10, Precision);
+            s.AvgWinEuro.Should().BeApproximately(30, Precision);
+            s.AvgLossEuro.Should().BeApproximately(-10, Precision);
         }
 
         [Fact]
         public void Average_is_unknown_when_there_are_no_trades_of_that_kind()
         {
-            DashboardStats.Summarize([Win(10), Win(20)]).AvgLossPoints.Should().BeNull();
+            DashboardStats.Summarize([Win(10), Win(20)]).AvgLossEuro.Should().BeNull();
         }
 
         #endregion

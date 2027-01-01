@@ -18,8 +18,7 @@
             <div style="font-size:15px; font-weight:700;">Default Account</div>
             <div class="app-settings-help">
                 The account the whole app works with. The Dashboard, the History, the Data check and the Trades pages show
-                the trades of this account, and a new trade starts on it. <strong>Demo</strong> is the Demo Trading account,
-                <strong>Real</strong> is the Trade account. The change is saved as soon as you click.
+                the trades of this account, and a new trade starts on it. The change is saved as soon as you click.
             </div>
             <div class="app-seg" role="group" aria-label="Default account">
                 <button type="button" aria-pressed="@(_defaultAccount == SampleSizeType.DemoTrading ? "true" : "false")" disabled="@_busy"
@@ -62,7 +61,7 @@
                 var current = account;
                 var settings = _accounts[current];
                 <div class="app-settings-account">
-                    <div class="app-settings-account-name">@MyEnumConverter.TradeTypeFromEnum(current)</div>
+                    <div class="app-settings-account-name">@MyEnumConverter.AccountLabel(current)</div>
                     @* The width sits on a wrapper: the field itself ignores a width and would stretch across the row. *@
                     <div style="width:240px; flex:0 0 auto;">
                         <MudNumericField T="double?" Value="_amounts[current]" ValueChanged="@(v => _amounts[current] = v)"

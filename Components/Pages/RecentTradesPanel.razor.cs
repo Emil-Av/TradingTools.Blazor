@@ -14,8 +14,8 @@ namespace TradingTools.Blazor.Components.Pages
         public const int AllRows = int.MaxValue;
 
         /// <summary>
-        /// The trades the grid works from, oldest first (one account, one or both strategies). A different
-        /// list (the page's account or strategy switch changed) starts the filters over.
+        /// The trades the grid works from, oldest first (one account, filtered by the page). A different
+        /// list (the page's account, strategy or instrument changed) starts the filters over.
         /// </summary>
         [Parameter, EditorRequired] public IReadOnlyList<DashboardTrade> Trades { get; set; } = [];
 

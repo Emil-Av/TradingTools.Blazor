@@ -1,0 +1,16 @@
+@using TradingTools.Blazor.Services.Dashboard
+@using Shared.Enums
+@* Which account (Real or Demo) a page shows: <AccountSwitch @bind-SelectedAccount="_account" /> *@
+<div class="app-seg" role="group" aria-label="Account">
+    @foreach (var account in DashboardSelection.Accounts)
+    {
+        <button type="button" aria-pressed="@(account == SelectedAccount ? "true" : "false")" @onclick="() => SelectedAccountChanged.InvokeAsync(account)">
+            @MyEnumConverter.AccountLabel(account)
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public SampleSizeType SelectedAccount { get; set; }
+    [Parameter] public EventCallback<SampleSizeType> SelectedAccountChanged { get; set; }
+}

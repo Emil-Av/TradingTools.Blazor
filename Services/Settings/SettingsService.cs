@@ -28,7 +28,7 @@ namespace TradingTools.Blazor.Services.Settings
         public async Task SaveDefaultAccountAsync(SampleSizeType account, CancellationToken cancellationToken = default)
         {
             if (!SettingsDefaults.Accounts.Contains(account))
-                throw new ArgumentOutOfRangeException(nameof(account), "The default account is either Demo Trading or Trade.");
+                throw new ArgumentOutOfRangeException(nameof(account), "The default account is either Demo or Real.");
 
             var preference = await _db.AppPreferences.OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
             if (preference is null) _db.AppPreferences.Add(new AppPreference { DefaultAccount = account });

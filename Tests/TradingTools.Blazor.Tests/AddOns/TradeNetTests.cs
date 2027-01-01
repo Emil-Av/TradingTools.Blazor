@@ -268,7 +268,7 @@ namespace TradingTools.Blazor.Tests.AddOns
 
             summary.Losses.Should().Be(1);
             summary.Wins.Should().Be(0);
-            summary.AvgLossPoints.Should().Be(-10);
+            summary.AvgLossEuro.Should().Be(-10);
             summary.NetEuro.Should().Be(-10);
         }
 
