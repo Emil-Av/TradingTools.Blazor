@@ -8,7 +8,7 @@ using TradingTools.Blazor.Services.Settings;
 namespace TradingTools.Blazor.Services.Reviews
 {
     /// <summary>A sample size with at least one review to do.</summary>
-    /// <param name="SampleSizeNumber">Position of the sample size as shown on the Trades page ("Sample size n").</param>
+    /// <param name="SampleSizeNumber">Position of the sample size among those of its <see cref="Year"/>.</param>
     /// <param name="TradeCount">How many trades the sample size has so far (a full one has 20).</param>
     /// <param name="Reviews">The reviews to do, oldest first; the first is the one to open.</param>
     public sealed record DueReview(
@@ -20,6 +20,9 @@ namespace TradingTools.Blazor.Services.Reviews
         int TradeCount,
         IReadOnlyList<ReviewKind> Reviews)
     {
+        /// <summary>The year the sample size started in; null without trades.</summary>
+        public int? Year { get; init; }
+
         public bool IsComplete => TradeCount >= ReviewSchedule.TradesPerSampleSize;
     }
 
@@ -61,7 +64,8 @@ namespace TradingTools.Blazor.Services.Reviews
                 .ToListAsync(cancellationToken);
 
             // Numbered among all of them, as the Trades page and the Data check do.
-            var numbers = SampleSizeNumbering.Number(sampleSizes);
+            var years = await SampleSizeYears.LoadAsync(_db, await _settings.GetYearsAsync(cancellationToken), cancellationToken);
+            var numbers = SampleSizeNumbering.Number(sampleSizes, years);
 
             var tradeCounts = (await _db.Set<BaseTrade>().AsNoTracking()
                     .GroupBy(t => t.SampleSizeId)
@@ -80,7 +84,7 @@ namespace TradingTools.Blazor.Services.Reviews
 
                 result.Add(new DueReview(
                     sampleSize.Id, sampleSize.SampleSizeType, sampleSize.Strategy, sampleSize.TimeFrame,
-                    numbers.GetValueOrDefault(sampleSize.Id), tradeCount, reviews));
+                    numbers.GetValueOrDefault(sampleSize.Id), tradeCount, reviews) { Year = years.YearOf(sampleSize.Id) });
             }
 
             return result;

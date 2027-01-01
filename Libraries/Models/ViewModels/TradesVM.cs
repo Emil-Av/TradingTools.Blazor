@@ -48,6 +48,12 @@ namespace Models.ViewModels
 
         public List<SampleSize> SampleSizes { get; set; }
 
+        /// <summary>The selected year: only its sample sizes are shown. Null for all years.</summary>
+        public int? Year { get; set; }
+
+        /// <summary>The years to choose from, newest first.</summary>
+        public List<int> Years { get; set; } = [];
+
         // All trades in the current sample size (for client-side navigation)
         public List<object> AllTradesInSampleSize { get; set; }
 

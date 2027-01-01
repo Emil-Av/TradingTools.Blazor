@@ -1,6 +1,7 @@
 using DataAccess.Data;
 using Microsoft.EntityFrameworkCore;
 using Models;
+using Models.Trades;
 using Shared;
 using Shared.Enums;
 using SharedEnums.Enums;
@@ -9,7 +10,7 @@ using TradingTools.Blazor.Services.Validation;
 namespace TradingTools.Blazor.Services.Settings
 {
     /// <summary>
-    /// Reads and writes the settings tables (spreads, account amounts, equity resets) on the same scoped
+    /// Reads and writes the settings tables (spreads, start amounts, added and withdrawn funds, closed years) on the same scoped
     /// <see cref="ApplicationDbContext"/> as the rest of the app. Reads don't track what they load, and what a
     /// write touches is detached again afterwards, so a long-lived circuit never holds stale settings.
     /// </summary>
@@ -71,68 +72,121 @@ namespace TradingTools.Blazor.Services.Settings
 
         public async Task<AccountEquitySettings> GetAccountAsync(SampleSizeType account, CancellationToken cancellationToken = default)
         {
-            var setting = await _db.AccountSettings.AsNoTracking().FirstOrDefaultAsync(a => a.AccountType == account, cancellationToken);
-            var resets = await _db.EquityResets.AsNoTracking()
-                .Where(r => r.AccountType == account)
-                .OrderBy(r => r.ResetAt).ThenBy(r => r.Id)
+            var amounts = await _db.AccountSettings.AsNoTracking()
+                .Where(a => a.AccountType == account)
+                .OrderBy(a => a.Year)
+                .Select(a => new YearAmount(a.Year, a.AccountAmount))
+                .ToListAsync(cancellationToken);
+            var funds = await _db.FundsChanges.AsNoTracking()
+                .Where(f => f.AccountType == account)
+                .OrderBy(f => f.Date).ThenBy(f => f.Id)
+                .Select(f => new FundsEntry(f.Id, f.Date, f.Amount))
                 .ToListAsync(cancellationToken);
 
-            return new AccountEquitySettings(
-                account,
-                setting?.AccountAmount ?? AccountEquitySettings.DefaultAmount,
-                [.. resets.Select(r => new EquityResetInfo(DateTime.SpecifyKind(r.ResetAt, DateTimeKind.Utc), r.StartingBalance, r.PreviousStartingBalance))]);
+            return new AccountEquitySettings(account, amounts, funds);
         }
 
-        public async Task SaveAccountAmountAsync(SampleSizeType account, double amount, CancellationToken cancellationToken = default)
-        {
-            CheckAmount(amount);
-
-            await UpsertAmountAsync(account, amount, cancellationToken);
-            await SaveAndDetachAsync(cancellationToken);
-        }
-
-        public async Task ResetEquityAsync(SampleSizeType account, double amount, CancellationToken cancellationToken = default)
-        {
-            CheckAmount(amount);
-
-            // The amount the ending curve started from is kept on the reset, so it can still be drawn.
-            var previous = (await GetAccountAsync(account, cancellationToken)).Amount;
-
-            _db.EquityResets.Add(new EquityReset
-            {
-                AccountType = account,
-                ResetAt = _timeProvider.GetUtcNow().UtcDateTime,
-                StartingBalance = amount,
-                PreviousStartingBalance = previous,
-            });
-            await UpsertAmountAsync(account, amount, cancellationToken);
-
-            // Both in one save: the reset and the new amount, or neither.
-            await SaveAndDetachAsync(cancellationToken);
-        }
-
-        private async Task UpsertAmountAsync(SampleSizeType account, double amount, CancellationToken cancellationToken)
-        {
-            var row = await _db.AccountSettings.FirstOrDefaultAsync(a => a.AccountType == account, cancellationToken);
-            if (row is null) _db.AccountSettings.Add(new AccountSetting { AccountType = account, AccountAmount = amount });
-            else row.AccountAmount = amount;
-        }
-
-        private static void CheckAmount(double amount)
+        public async Task SaveStartAmountAsync(SampleSizeType account, int year, double amount, CancellationToken cancellationToken = default)
         {
             if (!double.IsFinite(amount) || amount <= 0)
-                throw new ArgumentOutOfRangeException(nameof(amount), "The account amount must be more than 0.");
+                throw new ArgumentOutOfRangeException(nameof(amount), "The start amount must be more than 0.");
+
+            if ((await GetYearsAsync(cancellationToken)).Current != year)
+                throw new InvalidOperationException($"{year} is no longer the current year. Load the page again.");
+            if ((await GetAccountAsync(account, cancellationToken)).AmountOf(year) == amount) return;
+
+            var row = await _db.AccountSettings.FirstOrDefaultAsync(a => a.AccountType == account && a.Year == year, cancellationToken);
+            if (row is null) _db.AccountSettings.Add(new AccountSetting { AccountType = account, Year = year, AccountAmount = amount });
+            else row.AccountAmount = amount;
+
+            await SaveAndDetachAsync(cancellationToken);
         }
+
+        public Task<TradingYears> GetYearsAsync(CancellationToken cancellationToken = default) => TradingYears.LoadAsync(_db, Today.Year, cancellationToken);
+
+        public async Task<OpenYear> GetOpenYearAsync(CancellationToken cancellationToken = default)
+        {
+            var years = await GetYearsAsync(cancellationToken);
+            var open = years.Get(years.Current);
+            var dates = await _db.Set<BaseTrade>().AsNoTracking()
+                .Where(t => t.SampleSize!.SampleSizeType != SampleSizeType.Research && t.Date >= open.First && t.Date <= open.Last)
+                .Select(t => t.Date)
+                .ToListAsync(cancellationToken);
+
+            // Money moved after December is for the next year, also when this one is closed late.
+            var december = new DateOnly(open.Year, 12, 31);
+            var funds = await _db.FundsChanges.AsNoTracking()
+                .Where(f => f.Date >= open.First && f.Date <= december)
+                .Select(f => f.Date)
+                .ToListAsync(cancellationToken);
+
+            return new OpenYear(
+                open.Year,
+                dates.Count,
+                dates.Concat(funds).Append(Today.AddDays(-1)).Max(),
+                dates.Count == 0 ? years.LastClosed : null);
+        }
+
+        public async Task CloseYearAsync(int year, CancellationToken cancellationToken = default)
+        {
+            var open = await GetOpenYearAsync(cancellationToken);
+            if (open.Year != year) return; // already closed, e.g. in another tab
+            if (open.TradeCount == 0) throw new InvalidOperationException($"{year} has no trades yet, so it can't be closed.");
+            if (open.LastDay > Today)
+                throw new InvalidOperationException($"A trade is dated {Dashboard.DashboardFormat.ShortDate(open.LastDay)}, in the future. Correct its date first.");
+
+            _db.YearClosings.Add(new YearClosing { Year = year, LastDay = open.LastDay });
+            await SaveAndDetachAsync(cancellationToken);
+            _validationMonitor.RequestValidation(); // the sample sizes are numbered per year
+        }
+
+        public async Task ReopenYearAsync(int year, CancellationToken cancellationToken = default)
+        {
+            if ((await GetOpenYearAsync(cancellationToken)).Reopenable != year)
+                throw new InvalidOperationException($"{year} can't be reopened: the year after it already has trades.");
+
+            _db.YearClosings.Remove(await _db.YearClosings.FirstAsync(y => y.Year == year, cancellationToken));
+            await SaveAndDetachAsync(cancellationToken);
+            _validationMonitor.RequestValidation();
+        }
+
+        public async Task AddFundsAsync(SampleSizeType account, DateOnly date, double amount, CancellationToken cancellationToken = default)
+        {
+            if (!double.IsFinite(amount) || amount == 0)
+                throw new ArgumentOutOfRangeException(nameof(amount), "The amount added or withdrawn must be more than 0.");
+            if (date > Today)
+                throw new ArgumentOutOfRangeException(nameof(date), "The date can't be in the future.");
+
+            _db.FundsChanges.Add(new FundsChange { AccountType = account, Date = date, Amount = amount });
+            await SaveAndDetachAsync(cancellationToken);
+        }
+
+        public async Task DeleteFundsAsync(int id, CancellationToken cancellationToken = default)
+        {
+            var row = await _db.FundsChanges.FirstOrDefaultAsync(f => f.Id == id, cancellationToken);
+            if (row is null) return; // already removed, e.g. in another tab
+
+            _db.FundsChanges.Remove(row);
+            await SaveAndDetachAsync(cancellationToken);
+        }
+
+        private DateOnly Today => DateOnly.FromDateTime(_timeProvider.GetLocalNow().DateTime);
 
         private async Task SaveAndDetachAsync(CancellationToken cancellationToken)
         {
             var touched = _db.ChangeTracker.Entries()
-                .Where(e => e.Entity is InstrumentSpread or AccountSetting or EquityReset or AppPreference)
+                .Where(e => e.Entity is InstrumentSpread or AccountSetting or FundsChange or YearClosing or AppPreference)
                 .ToList();
 
-            await _db.SaveChangesAsync(cancellationToken);
-
-            foreach (var entry in touched) entry.State = EntityState.Detached;
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            finally
+            {
+                // Also after a failed save: left behind, the change would be written by the next save, whatever that one is for.
+                foreach (var entry in touched) entry.State = EntityState.Detached;
+            }
         }
     }
 }

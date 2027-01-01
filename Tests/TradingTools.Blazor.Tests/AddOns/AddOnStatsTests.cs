@@ -88,16 +88,15 @@ namespace TradingTools.Blazor.Tests.AddOns
             summary.AvgWinEuro.Should().Be(25);   // (40 + 10) / 2
             summary.AvgLossEuro.Should().Be(-16);
             summary.NetEuro.Should().Be(34);
-            summary.Balance.Should().Be(DashboardStats.DefaultStartingBalance + 34);
         }
 
         [Fact]
         public void The_equity_curve_moves_by_the_combined_euro_of_each_trade()
         {
-            var curve = DashboardStats.EquityCurve([With(Win(20, volume: 1), new DashboardAddOn(10, 2)), Loss(-5, volume: 1)]);
+            var curve = TestTrades.Curve([With(Win(20, volume: 1), new DashboardAddOn(10, 2)), Loss(-5, volume: 1)]);
 
             curve.Select(p => p.Balance).Should().Equal(
-                DashboardStats.DefaultStartingBalance, DashboardStats.DefaultStartingBalance + 40, DashboardStats.DefaultStartingBalance + 35);
+                2000, 2040, 2035);
         }
 
         [Fact]

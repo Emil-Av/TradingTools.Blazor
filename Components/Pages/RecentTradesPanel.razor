@@ -85,7 +85,7 @@
             <MudTd DataLabel="Dir"><span class="app-dir @(context.Direction == EDirection.Long ? "long" : "short")">@context.Direction.ToString().ToUpperInvariant()</span></MudTd>
             <MudTd DataLabel="Strategy" Style="color:var(--app-text-secondary);">@MyEnumConverter.StrategyFromEnum(context.Strategy)</MudTd>
             <MudTd DataLabel="TF" Style="color:var(--app-text-secondary);">@MyEnumConverter.TimeFrameFromEnum(context.TimeFrame)</MudTd>
-            <MudTd DataLabel="Sample" Style="color:var(--app-text-secondary);">#@context.SampleSizeNumber</MudTd>
+            <MudTd DataLabel="Sample" Style="color:var(--app-text-secondary);">@SampleSizeLabel(context)</MudTd>
             <MudTd DataLabel="Volume" Style="text-align:right; white-space:nowrap;">
                 <span class="app-mono">@(context.Volume is { } v ? DashboardFormat.Number(v) : "—")</span>
                 @if (context.AddOns.Count > 0)

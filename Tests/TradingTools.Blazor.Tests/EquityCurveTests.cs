@@ -11,13 +11,13 @@ namespace TradingTools.Blazor.Tests
         [Fact]
         public void Curve_starts_at_2000_with_no_date()
         {
-            DashboardStats.EquityCurve([Win(10)])[0].Should().Be(new DashboardStats.EquityPoint(null, 2000));
+            TestTrades.Curve([Win(10)])[0].Should().Be(new DashboardStats.EquityPoint(null, 2000));
         }
 
         [Fact]
         public void No_trades_is_just_the_starting_point()
         {
-            DashboardStats.EquityCurve([]).Should().ContainSingle()
+            TestTrades.Curve([]).Should().ContainSingle()
                 .Which.Balance.Should().Be(2000);
         }
 
@@ -25,7 +25,7 @@ namespace TradingTools.Blazor.Tests
         public void Each_trade_moves_the_balance_by_its_euro_result()
         {
             // +36 x 0.5 = +18, -8 x 4 = -32, +20 x 3 = +60
-            Balances(DashboardStats.EquityCurve([Win(36, 0.5), Loss(-8, 4), Win(20, 3)]))
+            Balances(TestTrades.Curve([Win(36, 0.5), Loss(-8, 4), Win(20, 3)]))
                 .Should().Equal(2000, 2018, 1986, 2046);
         }
 
@@ -35,37 +35,37 @@ namespace TradingTools.Blazor.Tests
             var d1 = new DateOnly(2026, 3, 16);
             var d2 = new DateOnly(2026, 3, 17);
 
-            DashboardStats.EquityCurve([Win(10, date: d1), Loss(-5, date: d2)])
+            TestTrades.Curve([Win(10, date: d1), Loss(-5, date: d2)])
                 .Select(p => p.Date).Should().Equal(null, d1, d2);
         }
 
         [Fact]
         public void Trades_with_unknown_result_are_skipped_without_moving_the_balance()
         {
-            Balances(DashboardStats.EquityCurve([Win(10), WithoutPoints(EOutcome.Loss), Win(10, volume: null), Loss(-4)]))
+            Balances(TestTrades.Curve([Win(10), WithoutPoints(EOutcome.Loss), Win(10, volume: null), Loss(-4)]))
                 .Should().Equal(2000, 2010, 2006);
         }
 
         [Fact]
         public void Breakevens_add_a_flat_point()
         {
-            Balances(DashboardStats.EquityCurve([Win(10), Breakeven(), Loss(-4)]))
+            Balances(TestTrades.Curve([Win(10), Breakeven(), Loss(-4)]))
                 .Should().Equal(2000, 2010, 2010, 2006);
         }
 
         [Fact]
-        public void Last_point_matches_the_summary_balance()
+        public void Last_point_matches_the_net_result()
         {
             List<DashboardTrade> trades = [Win(12.7, 3), Loss(-3.3, 0.75), Win(7.1, 1.5), Loss(-0.1, 7), WithoutPoints(EOutcome.Win), Breakeven(null)];
 
-            DashboardStats.EquityCurve(trades)[^1].Balance
-                .Should().Be(DashboardStats.Summarize(trades).Balance, "the chart and the balance in its header must agree to the cent");
+            TestTrades.Curve(trades)[^1].Balance
+                .Should().Be(2000 + DashboardStats.Summarize(trades).NetEuro, "the chart and the net result must agree to the cent");
         }
 
         [Fact]
         public void Ten_wins_of_ten_cents_end_exactly_one_euro_up()
         {
-            DashboardStats.EquityCurve(Enumerable.Range(0, 10).Select(_ => Win(0.1)))[^1].Balance
+            TestTrades.Curve(Enumerable.Range(0, 10).Select(_ => Win(0.1)))[^1].Balance
                 .Should().Be(2001);
         }
 
@@ -76,7 +76,7 @@ namespace TradingTools.Blazor.Tests
         [Fact]
         public void A_thousand_wins_of_ten_cents_end_exactly_one_hundred_euro_up()
         {
-            var curve = DashboardStats.EquityCurve(Enumerable.Range(0, 1000).Select(_ => Win(0.1)));
+            var curve = TestTrades.Curve(Enumerable.Range(0, 1000).Select(_ => Win(0.1)));
 
             curve[^1].Balance.Should().Be(2100);
             curve[500].Balance.Should().Be(2050);
@@ -131,7 +131,7 @@ namespace TradingTools.Blazor.Tests
         public void Drawdown_from_real_trades()
         {
             // 2000 -> 2100 -> 1800 -> 1850 -> 1750: peak 2100, lowest after it 1750.
-            var curve = DashboardStats.EquityCurve([Win(100), Loss(-300), Win(50), Loss(-100)]);
+            var curve = TestTrades.Curve([Win(100), Loss(-300), Win(50), Loss(-100)]);
 
             DashboardStats.MaxDrawdown(curve).Should().Be(350);
         }

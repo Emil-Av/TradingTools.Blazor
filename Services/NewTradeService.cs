@@ -94,7 +94,7 @@ namespace TradingTools.Blazor.Services
         {
             try
             {
-                var (sampleSizeId, isFull) = await ProcessSampleSize(maxTradesProSampleSize: 20, _viewModel.EspressoTrade.IsFlippedTheSwitch);
+                var (sampleSizeId, isFull) = await ProcessSampleSize(maxTradesProSampleSize: 20, _viewModel.EspressoTrade.IsFlippedTheSwitch, _viewModel.EspressoTrade.Date);
                 _viewModel.EspressoTrade.SampleSizeId = sampleSizeId;
                 _viewModel.EspressoTrade.JournalId = await CreateJournal();
                 _viewModel.EspressoTrade.Screenshots = await TradeScreenshots.FromFilesAsync(_files, firstPosition: 0);
@@ -113,7 +113,7 @@ namespace TradingTools.Blazor.Services
         {
             try
             {
-                var (sampleSizeId, isFull) = await ProcessSampleSize(maxTradesProSampleSize: 20, _viewModel.BrunchBreakTrade.IsFlippedTheSwitch);
+                var (sampleSizeId, isFull) = await ProcessSampleSize(maxTradesProSampleSize: 20, _viewModel.BrunchBreakTrade.IsFlippedTheSwitch, _viewModel.BrunchBreakTrade.Date);
                 _viewModel.BrunchBreakTrade.SampleSizeId = sampleSizeId;
                 _viewModel.BrunchBreakTrade.JournalId = await CreateJournal();
                 _viewModel.BrunchBreakTrade.Screenshots = await TradeScreenshots.FromFilesAsync(_files, firstPosition: 0);
@@ -132,7 +132,7 @@ namespace TradingTools.Blazor.Services
         {
             try
             {
-                var (sampleSizeId, isFull) = await ProcessSampleSize(maxTradesProSampleSize: 20, _viewModel.SRSTrade.IsFlippedTheSwitch);
+                var (sampleSizeId, isFull) = await ProcessSampleSize(maxTradesProSampleSize: 20, _viewModel.SRSTrade.IsFlippedTheSwitch, _viewModel.SRSTrade.Date);
                 _viewModel.SRSTrade.SampleSizeId = sampleSizeId;
                 _viewModel.SRSTrade.JournalId = await CreateJournal();
                 _viewModel.SRSTrade.Screenshots = await TradeScreenshots.FromFilesAsync(_files, firstPosition: 0);
@@ -215,9 +215,10 @@ namespace TradingTools.Blazor.Services
             return researchData;
         }
 
-        private async Task<(int id, bool isFull)> ProcessSampleSize(int maxTradesProSampleSize, bool isFlippedTheSwitch = false)
+        /// <param name="tradeDate">The date of the trade to add; null for research, which has no dates.</param>
+        private async Task<(int id, bool isFull)> ProcessSampleSize(int maxTradesProSampleSize, bool isFlippedTheSwitch = false, DateOnly? tradeDate = null)
         {
-            var sampleSizeData = await CheckLastSampleSize(maxTradesProSampleSize, isFlippedTheSwitch);
+            var sampleSizeData = await CheckLastSampleSize(maxTradesProSampleSize, isFlippedTheSwitch, tradeDate);
 
             if (sampleSizeData.isFull || sampleSizeData.id == 0)
             {
@@ -241,7 +242,7 @@ namespace TradingTools.Blazor.Services
             return sampleSizeData;
         }
 
-        private async Task<(int id, bool isFull)> CheckLastSampleSize(int maxTradesProSampleSize, bool isFlippedTheSwitch)
+        private async Task<(int id, bool isFull)> CheckLastSampleSize(int maxTradesProSampleSize, bool isFlippedTheSwitch, DateOnly? tradeDate)
         {
             bool isFull = false;
 
@@ -253,7 +254,9 @@ namespace TradingTools.Blazor.Services
             if (!listSampleSizes.Any())
                 return (0, false);
 
-            var sampleSize = listSampleSizes.Last();
+            var sampleSize = tradeDate is { } date ? await LastOfYearAsync(listSampleSizes, date) : listSampleSizes.Last();
+            if (sampleSize is null)
+                return (0, false);
 
             int numberTradesInSampleSize = _viewModel.SampleSizeViewData.SampleSizeType switch
             {
@@ -285,6 +288,21 @@ namespace TradingTools.Blazor.Services
             }
 
             return (sampleSize.Id, isFull);
+        }
+
+        /// <summary>
+        /// The latest sample size of the trade's year. Every year starts with a new sample size, also when the last one of the
+        /// year before isn't full - and a trade of last year logged late still goes to last year's. Null when the year has none yet.
+        /// </summary>
+        private async Task<SampleSize?> LastOfYearAsync(List<SampleSize> sampleSizes, DateOnly tradeDate)
+        {
+            var tradingYears = await TradingYears.LoadAsync(_db, DateTime.Today.Year);
+            int year = tradingYears.YearOf(tradeDate);
+            var ids = sampleSizes.Select(s => s.Id).ToList();
+            var trades = await _unitOfWork.BaseTrade.GetAllAsync(t => ids.Contains(t.SampleSizeId));
+            var years = new SampleSizeYears(trades.Select(t => (t.SampleSizeId, t.Date)), tradingYears);
+
+            return sampleSizes.OrderBy(s => s.Id).LastOrDefault(s => (years.YearOf(s.Id) ?? year) == year);
         }
     }
 }

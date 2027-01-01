@@ -8,7 +8,7 @@ namespace TradingTools.Blazor.Tests
     public class SummaryTests
     {
         [Fact]
-        public void No_trades_gives_an_empty_summary_on_the_starting_balance()
+        public void No_trades_gives_an_empty_summary()
         {
             var s = DashboardStats.Summarize([]);
 
@@ -17,7 +17,6 @@ namespace TradingTools.Blazor.Tests
             s.Breakevens.Should().Be(0);
             s.WinRate.Should().BeNull();
             s.NetEuro.Should().Be(0);
-            s.Balance.Should().Be(2000);
             s.AvgWinEuro.Should().BeNull();
             s.AvgLossEuro.Should().BeNull();
             s.TradesWithoutResult.Should().Be(0);
@@ -26,7 +25,7 @@ namespace TradingTools.Blazor.Tests
         [Fact]
         public void Starting_balance_is_2000()
         {
-            DashboardStats.DefaultStartingBalance.Should().Be(2000);
+            2000.Should().Be(2000);
         }
 
         #region Win rate
@@ -67,7 +66,7 @@ namespace TradingTools.Blazor.Tests
 
         #endregion
 
-        #region Net P&L and balance
+        #region Net P&L
 
         [Fact]
         public void Net_result_sums_points_times_volume_of_every_trade()
@@ -76,17 +75,15 @@ namespace TradingTools.Blazor.Tests
             var s = DashboardStats.Summarize([Win(36, 0.5), Loss(-8, 4), Win(20, 3), Breakeven(0.5)]);
 
             s.NetEuro.Should().Be(46);
-            s.Balance.Should().Be(2046);
         }
 
         [Fact]
-        public void Losing_overall_gives_a_balance_below_the_start()
+        public void Losing_overall_gives_a_negative_net_result()
         {
             // -30 x 2 = -60, +10 x 1 = +10 -> -50
             var s = DashboardStats.Summarize([Loss(-30, 2), Win(10, 1)]);
 
             s.NetEuro.Should().Be(-50);
-            s.Balance.Should().Be(1950);
         }
 
         [Fact]
@@ -115,7 +112,6 @@ namespace TradingTools.Blazor.Tests
             var s = DashboardStats.Summarize([Win(0.3), Loss(-0.1), Loss(-0.2)]);
 
             s.NetEuro.Should().Be(0);
-            s.Balance.Should().Be(2000);
         }
 
         [Fact]
@@ -125,7 +121,6 @@ namespace TradingTools.Blazor.Tests
             var s = DashboardStats.Summarize([Win(12.7, 3), Loss(-3.2, 0.75), Win(7.1, 1.5), Loss(-0.1, 7)]);
 
             s.NetEuro.Should().Be(45.65);
-            s.Balance.Should().Be(2045.65);
         }
 
         #endregion

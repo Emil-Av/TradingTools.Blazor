@@ -6,7 +6,7 @@
 
 <div class="app-content">
 
-    <TopBar Title="Settings" Subtitle="Spreads, account amounts and the equity curve" />
+    <TopBar Title="Settings" Subtitle="Default account, spreads, the trading year and the account amounts" />
 
     @if (_loading)
     {
@@ -47,44 +47,69 @@
             </div>
         </section>
 
+        <section class="app-card" style="padding:20px 22px;" aria-label="Trading year">
+            <div style="font-size:15px; font-weight:700;">Trading year @_openYear.Year</div>
+            <div class="app-settings-help">
+                @_openYear.Year is the current year, with @_openYear.TradeCount trade@(_openYear.TradeCount == 1 ? "" : "s"). When you close it, @(_openYear.Year + 1) opens:
+                without trades, with new sample sizes and its own start amount. Nothing is deleted - closed years stay in the Year list of the dashboard and the Trades page.
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.EventAvailable" Disabled="@(_busy || _openYear.TradeCount == 0)" OnClick="CloseYearAsync">Close @_openYear.Year</MudButton>
+                @if (_openYear.Reopenable is { } closed)
+                {
+                    <MudButton Variant="Variant.Text" Disabled="_busy" OnClick="@(() => ReopenYearAsync(closed))">Reopen @closed</MudButton>
+                }
+            </div>
+        </section>
+
         <section class="app-card" style="padding:20px 22px;" aria-label="Accounts">
             <div style="font-size:15px; font-weight:700;">Accounts</div>
             <div class="app-settings-help">
-                The account amount is where the equity curve of that account starts - it used to be a fixed €2,000.
-                Changing it moves the start of the current curve. <strong>Reset equity curve</strong> starts a new curve
-                at the amount in the field, counting from the next trade you log. Nothing is deleted: your trades stay as
-                they are, and <em>All history</em> on the dashboard still shows every curve, with each reset marked.
+                Every year starts without trades, at the <strong>start amount</strong>. Saving it counts for @_openYear.Year only; the years before keep theirs.
+                <br />Put money in or took some out? Enter it as <strong>added</strong> or <strong>withdrawn</strong>: the balance on the dashboard
+                moves by it on that day, and it is never counted as a win or a loss.
             </div>
 
-            @foreach (var account in DashboardSelection.Accounts)
+            @* The account in use first, and its name on the buttons: money entered for the other one wouldn't show on the dashboard. *@
+            @foreach (var account in DashboardSelection.Accounts.OrderByDescending(a => a == _defaultAccount))
             {
                 var current = account;
-                var settings = _accounts[current];
-                <div class="app-settings-account">
-                    <div class="app-settings-account-name">@MyEnumConverter.AccountLabel(current)</div>
-                    @* The width sits on a wrapper: the field itself ignores a width and would stretch across the row. *@
-                    <div style="width:240px; flex:0 0 auto;">
+                var form = _funds[current];
+                string name = MyEnumConverter.AccountLabel(current);
+                <div class="app-settings-account" @key="current">
+                    <div class="app-settings-account-name">@name</div>
+                    @* The widths sit on wrappers: the fields themselves ignore a width and would stretch across the row. *@
+                    <div style="width:200px; flex:0 0 auto;">
                         <MudNumericField T="double?" Value="_amounts[current]" ValueChanged="@(v => _amounts[current] = v)"
-                                         Label="Account amount (€)" Min="0" Step="100" Converter="NumberInput.UpToTwoDecimals"
+                                         Label="@($"Start amount {_openYear.Year} (€)")" Min="0" Step="100" Converter="NumberInput.UpToTwoDecimals"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
                     </div>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestartAlt"
-                               Disabled="_busy" OnClick="@(() => ResetAsync(current))">
-                        Reset equity curve
-                    </MudButton>
-                    <div class="app-settings-note">
-                        @if (settings.Resets.Count == 0)
-                        {
-                            <span>The curve has never been reset.</span>
-                        }
-                        else
-                        {
-                            <span>
-                                @settings.Resets.Count reset@(settings.Resets.Count == 1 ? "" : "s"):
-                                @string.Join(" · ", settings.Resets.Select(r => $"{DashboardFormat.ShortDate(DateOnly.FromDateTime(r.ResetAtUtc))} to {DashboardFormat.Euro(r.StartingBalance)}"))
-                            </span>
-                        }
+                    <div class="app-settings-funds">
+                        <div style="width:150px;">
+                            <MudDatePicker Culture="AppCulture.DatePicker" @bind-Date="form.Date" Label="Date" MaxDate="Today" Editable="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                        </div>
+                        <div style="width:150px;">
+                            <MudNumericField T="double?" @bind-Value="form.Amount" Label="Amount (€)" Min="0" Step="100" Converter="NumberInput.UpToTwoDecimals"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </div>
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" Disabled="_busy" OnClick="@(() => AddFundsAsync(current, withdrawn: false))">Add to @name</MudButton>
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Remove" Disabled="_busy" OnClick="@(() => AddFundsAsync(current, withdrawn: true))">Withdraw from @name</MudButton>
                     </div>
+                    @if (_accounts[current].Funds.Count > 0)
+                    {
+                        <ul class="app-settings-funds-list" aria-label="@($"Funds added and withdrawn, {name}")">
+                            @foreach (var entry in _accounts[current].Funds.Reverse())
+                            {
+                                <li @key="entry.Id">
+                                    <span>@DashboardFormat.ShortDate(entry.Date)</span>
+                                    <span class="app-mono">@DashboardFormat.Euro(Math.Abs(entry.Amount))</span>
+                                    <span>@(entry.Amount > 0 ? "added" : "withdrawn")</span>
+                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" Disabled="_busy" OnClick="@(() => DeleteFundsAsync(current, entry))"
+                                                   aria-label="@($"Delete {DashboardFormat.Euro(Math.Abs(entry.Amount))} of {DashboardFormat.ShortDate(entry.Date)}")" />
+                                </li>
+                            }
+                        </ul>
+                    }
                 </div>
             }
         </section>

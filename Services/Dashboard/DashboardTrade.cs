@@ -13,7 +13,7 @@ namespace TradingTools.Blazor.Services.Dashboard
     /// minus the spread for a breakeven - and a small win can end up below zero.
     /// Null when the trade has no usable points recorded (see <see cref="DashboardService"/>).
     /// </param>
-    /// <param name="SampleSizeNumber">1-based position of the sample size among those with the same account type, strategy and timeframe.</param>
+    /// <param name="SampleSizeNumber">1-based position of the sample size among those with the same account type, strategy and timeframe, per year.</param>
     public sealed record DashboardTrade(
         int Id,
         DateOnly Date,
@@ -29,6 +29,9 @@ namespace TradingTools.Blazor.Services.Dashboard
         double? Points,
         EOutcome Outcome)
     {
+        /// <summary>The year its sample size started in: the sample sizes are numbered per year.</summary>
+        public int SampleSizeYear { get; init; }
+
         /// <summary>Positions added to the trade while it was open; they count towards this one trade.</summary>
         public IReadOnlyList<DashboardAddOn> AddOns { get; init; } = [];
 

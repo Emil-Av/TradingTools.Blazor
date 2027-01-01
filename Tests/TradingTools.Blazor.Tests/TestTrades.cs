@@ -1,6 +1,7 @@
 using Shared.Enums;
 using SharedEnums.Enums;
 using TradingTools.Blazor.Services.Dashboard;
+using TradingTools.Blazor.Services.Settings;
 
 namespace TradingTools.Blazor.Tests
 {
@@ -17,6 +18,10 @@ namespace TradingTools.Blazor.Tests
         public const double Precision = 1e-10;
 
         private static int _nextId;
+
+        /// <summary>The equity curve of these trades on an account that starts with 2000, without deposits or withdrawals.</summary>
+        public static IReadOnlyList<DashboardStats.EquityPoint> Curve(IEnumerable<DashboardTrade> trades) =>
+            EquityCurves.Build([.. trades], AccountEquitySettings.Default(SampleSizeType.DemoTrading)).Points;
 
         public static DashboardTrade Trade(
             EOutcome outcome,

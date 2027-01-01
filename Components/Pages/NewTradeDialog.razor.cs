@@ -120,7 +120,7 @@ namespace TradingTools.Blazor.Components.Pages
             string link = $"trades?sampleSizeId={due.SampleSizeId}&review={due.Reviews[0]}";
             var navigation = Navigation; // the notification outlives this dialog
 
-            Snackbar.Add($"Sample size {due.SampleSizeNumber} has {due.TradeCount} trades: the {what} {(ready.Count == 1 ? "is" : "are")} ready.", Severity.Info, config =>
+            Snackbar.Add($"Sample size {due.SampleSizeNumber}{(due.Year is { } year ? $" of {year}" : "")} has {due.TradeCount} trades: the {what} {(ready.Count == 1 ? "is" : "are")} ready.", Severity.Info, config =>
             {
                 config.RequireInteraction = true;
                 config.Action = "Open review";

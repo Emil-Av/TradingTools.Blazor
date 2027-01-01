@@ -135,6 +135,7 @@ namespace TradingTools.Blazor.Tests.Validation
                 AccountType = SampleSizeType.DemoTrading,
                 SampleSizeId = 8,
                 SampleSizeNumber = 2,   // 2nd Demo SRS 15M sample size; the paper one doesn't count
+                SampleSizeYear = 2026,
                 TradeNumber = 2,
                 Date = new DateOnly(2026, 9, 2),
                 Symbol = "DAX",

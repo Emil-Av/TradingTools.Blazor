@@ -7,7 +7,7 @@ using TradingTools.Blazor.Services.Settings;
 namespace TradingTools.Blazor.Services.Validation
 {
     /// <summary>A trade with at least one validation problem, with enough context to find it on the Trades page.</summary>
-    /// <param name="SampleSizeNumber">Position of the sample size as shown on the Trades page ("Sample size n / N").</param>
+    /// <param name="SampleSizeNumber">Position of the sample size among those of its <see cref="SampleSizeYear"/>.</param>
     /// <param name="TradeNumber">Position of the trade inside its sample size as shown on the Trades page ("Trade n / N").</param>
     public sealed record InvalidTrade(
         int TradeId,
@@ -19,7 +19,11 @@ namespace TradingTools.Blazor.Services.Validation
         int SampleSizeId,
         int SampleSizeNumber,
         int TradeNumber,
-        IReadOnlyList<TradeValidationIssue> Issues);
+        IReadOnlyList<TradeValidationIssue> Issues)
+    {
+        /// <summary>The year the sample size started in.</summary>
+        public int? SampleSizeYear { get; init; }
+    }
 
     /// <param name="Account">The account the check covered: the default account (Settings page).</param>
     /// <param name="SkippedTradeId">The most recent trade of that account, which isn't validated because it may still be in progress.</param>
@@ -56,7 +60,8 @@ namespace TradingTools.Blazor.Services.Validation
             cancellationToken.ThrowIfCancellationRequested();
 
             var sampleSizes = await _unitOfWork.SampleSize.GetAllAsync(s => s.SampleSizeType != SampleSizeType.Research);
-            var sampleSizeNumbers = SampleSizeNumbering.Number(sampleSizes);
+            var years = new SampleSizeYears(trades.Select(t => (t.SampleSizeId, t.Date)), await _settings.GetYearsAsync(cancellationToken));
+            var sampleSizeNumbers = SampleSizeNumbering.Number(sampleSizes, years);
 
             // The Trades page lists the trades of a sample size by id.
             var tradeNumbers = trades
@@ -88,7 +93,7 @@ namespace TradingTools.Blazor.Services.Validation
                     trade.SampleSizeId,
                     sampleSizeNumbers.GetValueOrDefault(trade.SampleSizeId),
                     tradeNumbers[trade.Id],
-                    issues));
+                    issues) { SampleSizeYear = years.YearOf(trade.SampleSizeId) });
             }
 
             return new TradeValidationReport(

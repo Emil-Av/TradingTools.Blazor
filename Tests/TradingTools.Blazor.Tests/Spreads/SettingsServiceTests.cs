@@ -9,7 +9,7 @@ using TradingTools.Blazor.Services.Validation;
 
 namespace TradingTools.Blazor.Tests.Spreads
 {
-    /// <summary>The settings service against an in-memory database: spreads, account amounts and equity resets.</summary>
+    /// <summary>The settings service against an in-memory database: spreads, start amounts, and money added and withdrawn.</summary>
     public class SettingsServiceTests : IDisposable
     {
         private static readonly DateTimeOffset Now = new(2026, 10, 4, 12, 0, 0, TimeSpan.Zero);
@@ -133,129 +133,253 @@ namespace TradingTools.Blazor.Tests.Spreads
 
         #endregion
 
-        #region Account amounts
+        #region Start amounts
+
+        private Task<AccountEquitySettings> Demo() => _service.GetAccountAsync(SampleSizeType.DemoTrading);
 
         [Fact]
-        public async Task An_account_without_a_saved_amount_has_the_old_2000()
+        public async Task An_account_without_a_saved_amount_starts_every_year_with_the_old_2000()
         {
-            var account = await _service.GetAccountAsync(SampleSizeType.DemoTrading);
+            var account = await Demo();
 
-            account.Amount.Should().Be(2000);
-            account.Resets.Should().BeEmpty();
+            account.AmountOf(2026).Should().Be(2000);
+            account.Funds.Should().BeEmpty();
         }
 
         [Fact]
-        public async Task The_account_amount_is_saved_per_account()
+        public async Task The_start_amount_is_saved_per_account()
         {
-            await _service.SaveAccountAmountAsync(SampleSizeType.DemoTrading, 5000);
-            await _service.SaveAccountAmountAsync(SampleSizeType.Trade, 800);
-            await _service.SaveAccountAmountAsync(SampleSizeType.DemoTrading, 5500);
+            await _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2026, 5000);
+            await _service.SaveStartAmountAsync(SampleSizeType.Trade, 2026, 800);
+            await _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2026, 5500);
 
-            (await _service.GetAccountAsync(SampleSizeType.DemoTrading)).Amount.Should().Be(5500);
-            (await _service.GetAccountAsync(SampleSizeType.Trade)).Amount.Should().Be(800);
+            (await Demo()).AmountOf(2026).Should().Be(5500);
+            (await _service.GetAccountAsync(SampleSizeType.Trade)).AmountOf(2026).Should().Be(800);
             (await _db.AccountSettings.CountAsync()).Should().Be(2);
+        }
+
+        [Fact]
+        public async Task The_start_amount_counts_for_the_current_year_and_the_years_before_keep_theirs()
+        {
+            // An amount from before amounts were kept per year.
+            _db.AccountSettings.Add(new Models.AccountSetting { AccountType = SampleSizeType.DemoTrading, AccountAmount = 2200 });
+            await _db.SaveChangesAsync();
+
+            _time.SetUtcNow(new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero));
+            await _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2027, 3000);
+            await _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2027, 3500);
+
+            var account = await Demo();
+            account.AmountOf(2026).Should().Be(2200);
+            account.AmountOf(2027).Should().Be(3500);
+            account.AmountOf(2028).Should().Be(3500, "until it gets its own");
+        }
+
+        [Fact]
+        public async Task Saving_the_same_amount_again_changes_nothing()
+        {
+            await _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2026, 2000);
+
+            (await _db.AccountSettings.CountAsync()).Should().Be(0);
         }
 
         [Theory]
         [InlineData(0)]
         [InlineData(-100)]
         [InlineData(double.NaN)]
-        public async Task An_account_amount_must_be_more_than_zero(double amount)
+        public async Task A_start_amount_must_be_more_than_zero(double amount)
         {
-            (await FluentActions.Awaiting(() => _service.SaveAccountAmountAsync(SampleSizeType.DemoTrading, amount))
+            (await FluentActions.Awaiting(() => _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2026, amount))
                 .Should().ThrowAsync<ArgumentOutOfRangeException>()).Which.ParamName.Should().Be("amount");
         }
 
         #endregion
 
-        #region Resets
+        #region Money added and withdrawn
 
         [Fact]
-        public async Task A_reset_records_the_new_amount_and_the_amount_the_ended_curve_started_from()
+        public async Task Added_and_withdrawn_money_is_listed_by_date_for_its_own_account()
         {
-            await _service.SaveAccountAmountAsync(SampleSizeType.DemoTrading, 2500);
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 20), -300);
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 1), 500.5);
+            await _service.AddFundsAsync(SampleSizeType.Trade, new DateOnly(2026, 9, 2), 100);
 
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 3100);
-
-            var account = await _service.GetAccountAsync(SampleSizeType.DemoTrading);
-            account.Amount.Should().Be(3100, "the new curve starts at the amount entered");
-            var reset = account.Resets.Should().ContainSingle().Subject;
-            reset.StartingBalance.Should().Be(3100);
-            reset.PreviousStartingBalance.Should().Be(2500, "so the old curve can still be drawn");
-            reset.ResetAtUtc.Should().Be(Now.UtcDateTime);
-            reset.ResetAtUtc.Kind.Should().Be(DateTimeKind.Utc);
+            (await Demo()).Funds.Select(f => (f.Date.Day, f.Amount)).Should().Equal((1, 500.5), (20, -300));
+            (await _service.GetAccountAsync(SampleSizeType.Trade)).Funds.Should().ContainSingle();
         }
 
         [Fact]
-        public async Task A_first_reset_without_a_saved_amount_remembers_the_default_start()
+        public async Task A_wrong_entry_can_be_deleted_also_twice()
         {
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 3000);
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 1), 500);
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 2), 70);
+            int id = (await Demo()).Funds[0].Id;
 
-            (await _service.GetAccountAsync(SampleSizeType.DemoTrading)).Resets.Single().PreviousStartingBalance.Should().Be(2000);
+            await _service.DeleteFundsAsync(id);
+            await _service.DeleteFundsAsync(id); // in another tab
+
+            (await Demo()).Funds.Should().ContainSingle().Which.Amount.Should().Be(70);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(double.NaN)]
+        [InlineData(double.PositiveInfinity)]
+        public async Task An_entry_needs_an_amount(double amount)
+        {
+            (await FluentActions.Awaiting(() => _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 1), amount))
+                .Should().ThrowAsync<ArgumentOutOfRangeException>()).Which.ParamName.Should().Be("amount");
         }
 
         [Fact]
-        public async Task Resets_pile_up_oldest_first_and_none_is_ever_removed()
+        public async Task An_entry_can_be_of_today_but_not_of_tomorrow()
         {
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 3000);
-            _time.Advance(TimeSpan.FromDays(10));
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 4000);
-            _time.Advance(TimeSpan.FromDays(10));
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 3500);
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 10, 4), 100);
 
-            var account = await _service.GetAccountAsync(SampleSizeType.DemoTrading);
+            (await FluentActions.Awaiting(() => _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 10, 5), 100))
+                .Should().ThrowAsync<ArgumentOutOfRangeException>()).Which.ParamName.Should().Be("date");
+            (await Demo()).Funds.Should().ContainSingle();
+        }
 
-            account.Resets.Select(r => r.StartingBalance).Should().Equal(3000, 4000, 3500);
-            account.Resets.Select(r => r.PreviousStartingBalance).Should().Equal(2000, 3000, 4000);
-            account.Resets.Should().BeInAscendingOrder(r => r.ResetAtUtc);
+        #endregion
+
+        #region Closing a year
+
+        private async Task TradeOn(DateOnly date, SampleSizeType account = SampleSizeType.DemoTrading)
+        {
+            _db.Add(new Models.Trades.SRS { Date = date, SampleSize = new Models.SampleSize { Strategy = Strategy.SRS, SampleSizeType = account } });
+            await _db.SaveChangesAsync();
+            _db.ChangeTracker.Clear();
         }
 
         [Fact]
-        public async Task A_reset_only_concerns_its_own_account()
+        public async Task Closing_the_year_opens_the_next_one_blank_with_its_own_start_amount()
         {
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 3000);
+            await TradeOn(new DateOnly(2026, 9, 1));
+            (await _service.GetOpenYearAsync()).Should().Be(new OpenYear(2026, 1, new DateOnly(2026, 10, 3), null));
 
-            var other = await _service.GetAccountAsync(SampleSizeType.Trade);
+            await _service.CloseYearAsync(2026);
+            await _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2027, 3000);
 
-            other.Resets.Should().BeEmpty();
-            other.Amount.Should().Be(2000);
+            (await _service.GetOpenYearAsync()).Should().Be(new OpenYear(2027, 0, new DateOnly(2026, 10, 3), Reopenable: 2026));
+            (await Demo()).AmountOf(2026).Should().Be(2000);
+            (await Demo()).AmountOf(2027).Should().Be(3000);
+            _monitor.Received().RequestValidation();
         }
 
         [Fact]
-        public async Task Changing_the_amount_afterwards_does_not_touch_the_recorded_reset()
+        public async Task A_year_includes_the_trades_of_the_day_it_is_closed_on()
         {
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 3000);
-            await _service.SaveAccountAmountAsync(SampleSizeType.DemoTrading, 3600);
+            await TradeOn(new DateOnly(2026, 10, 4));
 
-            var account = await _service.GetAccountAsync(SampleSizeType.DemoTrading);
+            await _service.CloseYearAsync(2026);
 
-            account.Amount.Should().Be(3600);
-            account.Resets.Single().StartingBalance.Should().Be(3000);
+            (await _service.GetYearsAsync()).YearOf(new DateOnly(2026, 10, 4)).Should().Be(2026);
+            (await _service.GetYearsAsync()).YearOf(new DateOnly(2026, 10, 5)).Should().Be(2027);
         }
 
         [Fact]
-        public async Task A_reset_with_a_wrong_amount_changes_nothing()
+        public async Task A_year_stays_open_until_it_is_closed()
         {
-            await _service.SaveAccountAmountAsync(SampleSizeType.DemoTrading, 2500);
+            _db.YearClosings.Add(new Models.YearClosing { Year = 2025, LastDay = new DateOnly(2025, 12, 31) });
+            await TradeOn(new DateOnly(2026, 9, 1));
+            _time.SetUtcNow(new DateTimeOffset(2027, 1, 9, 12, 0, 0, TimeSpan.Zero));
+            await TradeOn(new DateOnly(2027, 1, 4), SampleSizeType.Trade);
 
-            await FluentActions.Awaiting(() => _service.ResetEquityAsync(SampleSizeType.DemoTrading, 0)).Should().ThrowAsync<ArgumentOutOfRangeException>();
-
-            var account = await _service.GetAccountAsync(SampleSizeType.DemoTrading);
-            account.Resets.Should().BeEmpty();
-            account.Amount.Should().Be(2500);
+            (await _service.GetOpenYearAsync()).Should().Be(new OpenYear(2026, 2, new DateOnly(2027, 1, 8), null));
         }
+
+        [Fact]
+        public async Task A_year_without_trades_cannot_be_closed_and_closing_twice_closes_one()
+        {
+            await TradeOn(new DateOnly(2026, 9, 1), SampleSizeType.Research);
+            await FluentActions.Awaiting(() => _service.CloseYearAsync(2026)).Should().ThrowAsync<InvalidOperationException>("research isn't traded");
+
+            await TradeOn(new DateOnly(2026, 9, 1));
+            await _service.CloseYearAsync(2026);
+            await _service.CloseYearAsync(2026); // in another tab
+
+            (await _service.GetYearsAsync()).Current.Should().Be(2027);
+        }
+
+        [Fact]
+        public async Task The_start_amount_is_not_saved_for_a_year_that_was_closed_in_another_tab()
+        {
+            await TradeOn(new DateOnly(2026, 9, 1));
+            await _service.CloseYearAsync(2026);
+
+            await FluentActions.Awaiting(() => _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2026, 5000)).Should().ThrowAsync<InvalidOperationException>();
+            (await Demo()).AmountOf(2027).Should().Be(2000);
+        }
+
+        [Fact]
+        public async Task A_year_includes_the_money_moved_on_the_day_it_is_closed_but_not_that_of_january()
+        {
+            await TradeOn(new DateOnly(2026, 9, 1));
+            _time.SetUtcNow(new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero));
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 12, 31), -500);
+            (await _service.GetOpenYearAsync()).LastDay.Should().Be(new DateOnly(2026, 12, 31));
+
+            _time.SetUtcNow(new DateTimeOffset(2027, 1, 2, 12, 0, 0, TimeSpan.Zero));
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2027, 1, 2), 1000);
+            _db.YearClosings.Add(new Models.YearClosing { Year = 2025, LastDay = new DateOnly(2025, 12, 31) });
+            _db.SaveChanges();
+            (await _service.GetOpenYearAsync()).LastDay.Should().Be(new DateOnly(2027, 1, 1));
+        }
+
+        [Fact]
+        public async Task A_trade_dated_in_the_future_must_be_corrected_before_closing()
+        {
+            await TradeOn(new DateOnly(2026, 11, 5));
+
+            (await FluentActions.Awaiting(() => _service.CloseYearAsync(2026)).Should().ThrowAsync<InvalidOperationException>()).WithMessage("*05 Nov 2026*");
+            (await _service.GetYearsAsync()).LastClosed.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task A_withdrawal_that_could_not_be_saved_is_not_saved_later()
+        {
+            var failing = new FailingSave();
+            using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase($"settings-{Guid.NewGuid()}").AddInterceptors(failing).Options);
+            var service = new SettingsService(db, _monitor, _time);
+
+            failing.Fail = true;
+            await FluentActions.Awaiting(() => service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 1), -500)).Should().ThrowAsync<DbUpdateException>();
+            failing.Fail = false;
+            await service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 1), -500);
+
+            (await service.GetAccountAsync(SampleSizeType.DemoTrading)).Funds.Should().ContainSingle();
+        }
+
+        [Fact]
+        public async Task A_closed_year_can_be_reopened_until_the_next_one_has_trades()
+        {
+            await TradeOn(new DateOnly(2026, 9, 1));
+            await _service.CloseYearAsync(2026);
+            await _service.ReopenYearAsync(2026);
+            (await _service.GetOpenYearAsync()).Year.Should().Be(2026);
+
+            await _service.CloseYearAsync(2026);
+            await TradeOn(new DateOnly(2026, 10, 4));
+
+            (await _service.GetOpenYearAsync()).Reopenable.Should().BeNull();
+            await FluentActions.Awaiting(() => _service.ReopenYearAsync(2026)).Should().ThrowAsync<InvalidOperationException>();
+        }
+
+        #endregion
 
         [Fact]
         public async Task The_service_does_not_keep_what_it_saved_tracked()
         {
             await _service.SaveDefaultAccountAsync(SampleSizeType.Trade);
-            await _service.ResetEquityAsync(SampleSizeType.DemoTrading, 3000);
+            await _service.SaveStartAmountAsync(SampleSizeType.DemoTrading, 2026, 3000);
+            await _service.AddFundsAsync(SampleSizeType.DemoTrading, new DateOnly(2026, 9, 1), 500);
+            await _service.DeleteFundsAsync((await Demo()).Funds[0].Id);
             await _service.SaveSpreadsAsync(new Dictionary<ESymbol, double> { [ESymbol.DAX] = 1 });
 
             // A long-lived circuit shares the context: stale tracked settings would hide later changes.
             _db.ChangeTracker.Entries().Should().BeEmpty();
         }
-
-        #endregion
     }
 }

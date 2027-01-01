@@ -46,7 +46,9 @@ namespace DataAccess.Data
 
         public DbSet<AccountSetting> AccountSettings { get; set; }
 
-        public DbSet<EquityReset> EquityResets { get; set; }
+        public DbSet<FundsChange> FundsChanges { get; set; }
+
+        public DbSet<YearClosing> YearClosings { get; set; }
 
         public DbSet<AppPreference> AppPreferences { get; set; }
 
@@ -138,10 +140,11 @@ namespace DataAccess.Data
                 .HasForeignKey(a => a.BaseTradeId)
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // Settings: one spread per instrument, one account amount per account.
+            // Settings: one spread per instrument, one start amount per account and year.
             modelBuilder.Entity<InstrumentSpread>().HasIndex(s => s.Symbol).IsUnique();
-            modelBuilder.Entity<AccountSetting>().HasIndex(a => a.AccountType).IsUnique();
-            modelBuilder.Entity<EquityReset>().HasIndex(r => new { r.AccountType, r.ResetAt });
+            modelBuilder.Entity<AccountSetting>().HasIndex(a => new { a.AccountType, a.Year }).IsUnique();
+            modelBuilder.Entity<YearClosing>().HasIndex(y => y.Year).IsUnique();
+            modelBuilder.Entity<FundsChange>().HasIndex(f => new { f.AccountType, f.Date });
 
             // Tom: the streams of Tom and Andi and the trades they took in them; a stream's trades go with it.
             modelBuilder.Entity<TomStream>()

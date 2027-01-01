@@ -1,5 +1,6 @@
 using NSubstitute;
 using SharedEnums.Enums;
+using TradingTools.Blazor.Services;
 using TradingTools.Blazor.Services.Settings;
 
 namespace TradingTools.Blazor.Tests
@@ -15,7 +16,12 @@ namespace TradingTools.Blazor.Tests
             Create(SampleSizeType.DemoTrading, spreads);
 
         /// <summary>Settings whose default account is <paramref name="account"/>.</summary>
-        public static ISettingsService WithDefaultAccount(SampleSizeType account) => Create(account);
+        public static ISettingsService WithDefaultAccount(SampleSizeType account, TradingYears? years = null)
+        {
+            var settings = Create(account);
+            if (years is not null) settings.GetYearsAsync(Arg.Any<CancellationToken>()).Returns(years);
+            return settings;
+        }
 
         private static ISettingsService Create(SampleSizeType account, params (string Symbol, double Spread)[] spreads)
         {
@@ -23,6 +29,7 @@ namespace TradingTools.Blazor.Tests
             settings.GetDefaultAccountAsync(Arg.Any<CancellationToken>()).Returns(account);
             settings.GetSpreadsAsync(Arg.Any<CancellationToken>())
                 .Returns(new SpreadTable(spreads.Select(s => KeyValuePair.Create(s.Symbol, s.Spread))));
+            settings.GetYearsAsync(Arg.Any<CancellationToken>()).Returns(TradingYears.Calendar(2026));
             return settings;
         }
     }

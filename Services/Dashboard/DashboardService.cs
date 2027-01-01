@@ -16,9 +16,9 @@ namespace TradingTools.Blazor.Services.Dashboard
 
         public async Task<List<DashboardTrade>> GetTradesAsync()
         {
-            var trades = await _unitOfWork.BaseTrade.GetAllAsync(
-                t => t.Status == EStatus.Closed
-                     && (t.SampleSize!.Strategy == Strategy.SRS || t.SampleSize.Strategy == Strategy.Espresso)
+            // Also the open ones: they count for the years of the sample sizes.
+            var allTrades = await _unitOfWork.BaseTrade.GetAllAsync(
+                t => (t.SampleSize!.Strategy == Strategy.SRS || t.SampleSize.Strategy == Strategy.Espresso)
                      && t.SampleSize.SampleSizeType != SampleSizeType.Research,
                 includeProperties: "SampleSize," + TradeAddOns.Include);
 
@@ -26,15 +26,17 @@ namespace TradingTools.Blazor.Services.Dashboard
                 s => (s.Strategy == Strategy.SRS || s.Strategy == Strategy.Espresso)
                      && s.SampleSizeType != SampleSizeType.Research);
 
-            // Numbered from the sample sizes themselves, not from the trades above, so one whose
+            // Numbered from the sample sizes themselves, not from the closed trades, so one whose
             // trades are all still open keeps its place.
-            var sampleSizeNumbers = SampleSizeNumbering.Number(sampleSizes);
+            var years = new SampleSizeYears(allTrades.Select(t => (t.SampleSizeId, t.Date)), await _settings.GetYearsAsync());
+            var sampleSizeNumbers = SampleSizeNumbering.Number(sampleSizes, years);
 
             // The spread of each instrument is taken off every position's result, here and nowhere else, so the
             // dashboard and the History page (which both use this list) always agree with the Trades page.
             var spreads = await _settings.GetSpreadsAsync();
 
-            return [.. trades
+            return [.. allTrades
+                .Where(t => t.Status == EStatus.Closed)
                 .OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id)
                 .Select(t => new DashboardTrade(
                     t.Id,
@@ -51,6 +53,7 @@ namespace TradingTools.Blazor.Services.Dashboard
                     TradeResults.MainPointsAfterSpread(t, spreads.For(t.Symbol)),
                     t.Outcome)
                 {
+                    SampleSizeYear = years.YearOf(t.SampleSizeId)!.Value,
                     AddOns = [.. t.AddOns
                         .OrderBy(a => a.Id)
                         .Select(a => new DashboardAddOn(TradeResults.AddOnPointsAfterSpread(t, a, spreads.For(t.Symbol)), a.Volume))]

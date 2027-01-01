@@ -307,7 +307,7 @@ namespace TradingTools.Blazor.Tests.Spreads
             summary.AvgWinEuro.Should().Be(8);
             summary.AvgLossEuro.Should().Be(-12);
             summary.NetEuro.Should().Be(-4);
-            DashboardStats.EquityCurve(trades).Select(p => p.Balance).Should().Equal(2000, 2008, 1996);
+            TestTrades.Curve(trades).Select(p => p.Balance).Should().Equal(2000, 2008, 1996);
         }
 
         [Fact]

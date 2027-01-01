@@ -62,6 +62,41 @@ namespace TradingTools.Blazor.Tests
             Ids(new TradeFilter(From: D(2, 1), Symbol: ESymbol.DAX)).Should().Equal(1, 3, 6);
         }
 
+        private static TradingYear Y(int year) => TradingYears.Calendar(2027).Get(year);
+
+        [Fact]
+        public void The_selected_year_limits_every_filter_but_is_none_by_itself()
+        {
+            SRS[] trades = [T(1, 12, 30, "DAX", EOutcome.Win), new() { Id = 2, Date = new DateOnly(2027, 1, 4), Symbol = "DAX", Outcome = EOutcome.Win }];
+            IEnumerable<int> In(TradeFilter filter) => filter.Apply(trades).Select(t => t.Id);
+
+            new TradeFilter(Year: Y(2027)).IsSet.Should().BeFalse();
+            In(new TradeFilter(AllDates: true, Year: Y(2026))).Should().Equal(1);
+            In(new TradeFilter(Symbol: ESymbol.DAX, Year: Y(2027))).Should().Equal(2);
+            In(new TradeFilter(From: D(12, 1), Year: Y(2027))).Should().Equal(2);
+            In(new TradeFilter(From: D(12, 1), Year: Y(2026))).Should().Equal(1);
+            In(new TradeFilter(From: D(12, 1))).Should().Equal(1, 2);
+            new TradeFilter(From: D(12, 1), Year: Y(2025)).IsBackwards.Should().BeFalse();
+            In(new TradeFilter(From: D(12, 1), Year: Y(2025))).Should().BeEmpty();
+        }
+
+        [Fact]
+        public void A_year_that_was_closed_late_includes_its_trades_of_january()
+        {
+            SRS[] trades = [new() { Id = 1, Date = new DateOnly(2027, 1, 4) }, new() { Id = 2, Date = new DateOnly(2027, 1, 9) }];
+            var years = new TradingYears([(2026, new DateOnly(2027, 1, 8))], 2027);
+
+            new TradeFilter(AllDates: true, Year: years.Get(2026)).Apply(trades).Select(t => t.Id).Should().Equal(1);
+            new TradeFilter(AllDates: true, Year: years.Get(2027)).Apply(trades).Select(t => t.Id).Should().Equal(2);
+        }
+
+        [Fact]
+        public void The_year_is_part_of_the_description()
+        {
+            new TradeFilter(Outcome: EOutcome.Loss, Year: Y(2026)).Describe().Should().Be("losses · 2026");
+            new TradeFilter(From: D(2, 1), Year: Y(2026)).Describe().Should().Be("from 1 Feb 2026 · only 2026");
+        }
+
         [Fact]
         public void A_result_alone_covers_all_dates()
         {

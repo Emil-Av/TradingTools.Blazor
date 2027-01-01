@@ -12,18 +12,24 @@ namespace TradingTools.Blazor.Services
     /// <param name="AllDates">Every trade, whatever its date; From and To don't count then.</param>
     /// <param name="Symbol">One symbol only; null for all.</param>
     /// <param name="Outcome">Wins, losses or breakevens only; null for all.</param>
+    /// <param name="Year">The selected year of the page: only its trades, "all dates" included; null for all years. Not a filter by itself.</param>
     public sealed record TradeFilter(
-        bool AllDates = false, DateOnly? From = null, DateOnly? To = null, ESymbol? Symbol = null, EOutcome? Outcome = null)
+        bool AllDates = false, DateOnly? From = null, DateOnly? To = null, ESymbol? Symbol = null, EOutcome? Outcome = null, TradingYear? Year = null)
     {
         /// <summary>Whether anything is filtered at all.</summary>
         public bool IsSet => AllDates || From is not null || To is not null || Symbol is not null || Outcome is not null;
 
-        public DateOnly? EffectiveFrom => AllDates ? null : From;
+        private DateOnly? ChosenFrom => AllDates ? null : From;
+        private DateOnly? ChosenTo => AllDates ? null : To;
 
-        public DateOnly? EffectiveTo => AllDates ? null : To;
+        /// <summary>The first day that counts: From, but not before the year.</summary>
+        public DateOnly? EffectiveFrom => Year is { } year && !(ChosenFrom >= year.First) ? year.First : ChosenFrom;
+
+        /// <summary>The last day that counts: To, but not after the year.</summary>
+        public DateOnly? EffectiveTo => Year is { } year && !(ChosenTo <= year.Last) ? year.Last : ChosenTo;
 
         /// <summary>From after To: nothing can be in it.</summary>
-        public bool IsBackwards => EffectiveFrom is { } from && EffectiveTo is { } to && from > to;
+        public bool IsBackwards => ChosenFrom is { } from && ChosenTo is { } to && from > to;
 
         public bool Matches(BaseTrade trade) =>
             (EffectiveFrom is not { } from || trade.Date >= from)
@@ -35,19 +41,20 @@ namespace TradingTools.Blazor.Services
         public IEnumerable<T> Apply<T>(IEnumerable<T> trades) where T : BaseTrade =>
             trades.Where(Matches).OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).ThenBy(t => t.Id);
 
-        /// <summary>"DAX · wins · 1 Sep 2026 - 30 Nov 2026", "losses · all dates", "US500 · from 1 Feb 2026".</summary>
+        /// <summary>"DAX · wins · 1 Sep 2026 - 30 Nov 2026", "losses · all dates", "losses · 2026", "US500 · from 1 Feb 2026".</summary>
         public string Describe()
         {
             var parts = new List<string>();
             if (Symbol is { } symbol) parts.Add(symbol.ToString());
             if (Outcome is { } outcome) parts.Add(outcome switch { EOutcome.Win => "wins", EOutcome.Loss => "losses", _ => "breakevens" });
-            parts.Add((EffectiveFrom, EffectiveTo) switch
+            parts.Add((ChosenFrom, ChosenTo) switch
             {
                 ({ } from, { } to) => $"{Format(from)} - {Format(to)}",
                 ({ } from, null) => $"from {Format(from)}",
                 (null, { } to) => $"until {Format(to)}",
-                _ => "all dates"
+                _ => Year?.Year.ToString(CultureInfo.InvariantCulture) ?? "all dates"
             });
+            if (Year is { } year && (ChosenFrom is not null || ChosenTo is not null)) parts.Add($"only {year.Year}");
             return string.Join(" · ", parts);
         }
 

@@ -22,8 +22,21 @@ namespace TradingTools.Blazor.Components.Pages
         private readonly Dictionary<ESymbol, double?> _spreads = Enum.GetValues<ESymbol>().ToDictionary(s => s, _ => (double?)0);
         private readonly Dictionary<SampleSizeType, double?> _amounts = [];
 
-        // What's saved: the resets of each account, for the list under its amount.
+        // What's saved: the money added and withdrawn per account, for the list under its fields.
         private readonly Dictionary<SampleSizeType, AccountEquitySettings> _accounts = [];
+
+        /// <summary>The fields to add or withdraw money with.</summary>
+        private sealed class FundsForm
+        {
+            public DateTime? Date { get; set; } = Today;
+            public double? Amount { get; set; }
+        }
+
+        private readonly Dictionary<SampleSizeType, FundsForm> _funds = DashboardSelection.Accounts.ToDictionary(a => a, _ => new FundsForm());
+
+        private static DateTime Today => DateTime.Today;
+
+        private OpenYear _openYear = new(DateTime.Today.Year, 0, default, null);
 
         protected override async Task OnInitializedAsync()
         {
@@ -34,12 +47,52 @@ namespace TradingTools.Blazor.Components.Pages
                 _spreads[symbol] = spreads.For(symbol.ToString());
             }
 
+            await LoadYearAsync();
+            _loading = false;
+        }
+
+        /// <summary>The open year and what the accounts start it with.</summary>
+        private async Task LoadYearAsync()
+        {
+            _openYear = await SettingsService.GetOpenYearAsync();
             foreach (var account in DashboardSelection.Accounts)
             {
                 await LoadAccountAsync(account);
             }
+        }
 
-            _loading = false;
+        private async Task CloseYearAsync()
+        {
+            int year = _openYear.Year;
+            bool? confirmed = await DialogService.ShowMessageBoxAsync(
+                $"Close {year}?",
+                $"Trades, deposits and withdrawals up to {DashboardFormat.ShortDate(_openYear.LastDay)} belong to {year}, later ones to {year + 1}. " +
+                $"Nothing is deleted, and you can reopen {year} as long as {year + 1} has no trades.",
+                yesText: $"Close {year}", cancelText: "Cancel");
+            if (confirmed != true) return;
+
+            await ChangeYearAsync(() => SettingsService.CloseYearAsync(year), $"{year} is closed.");
+        }
+
+        private Task ReopenYearAsync(int year) => ChangeYearAsync(() => SettingsService.ReopenYearAsync(year), $"{year} is open again.");
+
+        private async Task ChangeYearAsync(Func<Task> change, string done)
+        {
+            _busy = true;
+            try
+            {
+                await change();
+                await LoadYearAsync();
+                Snackbar.Add(done, Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Saving failed: {ex.Message}", Severity.Error);
+            }
+            finally
+            {
+                _busy = false;
+            }
         }
 
         private async Task SetDefaultAccountAsync(SampleSizeType account)
@@ -67,7 +120,7 @@ namespace TradingTools.Blazor.Components.Pages
         {
             var settings = await SettingsService.GetAccountAsync(account);
             _accounts[account] = settings;
-            _amounts[account] = settings.Amount;
+            _amounts[account] = settings.AmountOf(_openYear.Year);
         }
 
         private async Task SaveAsync()
@@ -79,7 +132,7 @@ namespace TradingTools.Blazor.Components.Pages
                 {
                     if (_amounts[account] is not > 0)
                     {
-                        Snackbar.Add($"The {Shared.MyEnumConverter.AccountLabel(account)} account amount must be more than 0.", Severity.Error);
+                        Snackbar.Add($"The {Shared.MyEnumConverter.AccountLabel(account)} start amount must be more than 0.", Severity.Error);
                         return;
                     }
                 }
@@ -89,7 +142,7 @@ namespace TradingTools.Blazor.Components.Pages
 
                 foreach (var account in DashboardSelection.Accounts)
                 {
-                    await SettingsService.SaveAccountAmountAsync(account, _amounts[account]!.Value);
+                    await SettingsService.SaveStartAmountAsync(account, _openYear.Year, _amounts[account]!.Value);
                     await LoadAccountAsync(account);
                 }
 
@@ -106,35 +159,45 @@ namespace TradingTools.Blazor.Components.Pages
             }
         }
 
-        private async Task ResetAsync(SampleSizeType account)
+        /// <summary>Saved right away, unlike the fields above. Those keep what is typed in them.</summary>
+        private async Task AddFundsAsync(SampleSizeType account, bool withdrawn)
         {
-            if (_amounts[account] is not > 0)
+            var form = _funds[account];
+            if (form.Amount is not > 0 || form.Date is not { } date)
             {
-                Snackbar.Add("Enter the account amount the new curve should start at (more than 0).", Severity.Error);
+                Snackbar.Add($"Enter the date and the amount {(withdrawn ? "withdrawn" : "added")} (more than 0).", Severity.Error);
                 return;
             }
 
-            double amount = _amounts[account]!.Value;
-            string name = Shared.MyEnumConverter.AccountLabel(account);
+            double amount = form.Amount.Value;
+            await ChangeFundsAsync(account,
+                () => SettingsService.AddFundsAsync(account, DateOnly.FromDateTime(date), withdrawn ? -amount : amount),
+                $"{Shared.MyEnumConverter.AccountLabel(account)}: {DashboardFormat.Euro(amount)} {(withdrawn ? "withdrawn" : "added")}.",
+                () => form.Amount = null);
+        }
 
-            bool? confirmed = await DialogService.ShowMessageBoxAsync(
-                $"Reset the {name} equity curve?",
-                $"A new curve starts at {DashboardFormat.Euro(amount)} and counts from your next trade. " +
-                "Nothing is deleted: your trades stay, and \"All history\" on the dashboard still shows the old curve.",
-                yesText: "Reset", cancelText: "Cancel");
-
+        private async Task DeleteFundsAsync(SampleSizeType account, FundsEntry entry)
+        {
+            string what = $"{DashboardFormat.Euro(Math.Abs(entry.Amount))} {(entry.Amount > 0 ? "added" : "withdrawn")} on {DashboardFormat.ShortDate(entry.Date)}";
+            bool? confirmed = await DialogService.ShowMessageBoxAsync("Delete this entry?", $"{what}. The equity curve is drawn without it.", yesText: "Delete", cancelText: "Cancel");
             if (confirmed != true) return;
 
+            await ChangeFundsAsync(account, () => SettingsService.DeleteFundsAsync(entry.Id), $"Deleted: {what}.");
+        }
+
+        private async Task ChangeFundsAsync(SampleSizeType account, Func<Task> change, string done, Action? onDone = null)
+        {
             _busy = true;
             try
             {
-                await SettingsService.ResetEquityAsync(account, amount);
-                await LoadAccountAsync(account);
-                Snackbar.Add($"The {name} equity curve starts again at {DashboardFormat.Euro(amount)}.", Severity.Success);
+                await change();
+                _accounts[account] = await SettingsService.GetAccountAsync(account);
+                onDone?.Invoke();
+                Snackbar.Add(done, Severity.Success);
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"Reset failed: {ex.Message}", Severity.Error);
+                Snackbar.Add($"Saving failed: {ex.Message}", Severity.Error);
             }
             finally
             {

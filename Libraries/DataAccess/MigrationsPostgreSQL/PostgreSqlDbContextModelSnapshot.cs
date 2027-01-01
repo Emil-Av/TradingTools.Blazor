@@ -168,9 +168,12 @@ namespace DataAccess.MigrationsPostgreSQL
                     b.Property<int>("AccountType")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("AccountType")
+                    b.HasIndex("AccountType", "Year")
                         .IsUnique();
 
                     b.ToTable("AccountSettings");
@@ -284,7 +287,7 @@ namespace DataAccess.MigrationsPostgreSQL
                     b.ToTable("CalculatorSettings");
                 });
 
-            modelBuilder.Entity("Models.EquityReset", b =>
+            modelBuilder.Entity("Models.FundsChange", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -295,20 +298,17 @@ namespace DataAccess.MigrationsPostgreSQL
                     b.Property<int>("AccountType")
                         .HasColumnType("integer");
 
-                    b.Property<double>("PreviousStartingBalance")
+                    b.Property<double>("Amount")
                         .HasColumnType("double precision");
 
-                    b.Property<DateTime>("ResetAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<double>("StartingBalance")
-                        .HasColumnType("double precision");
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AccountType", "ResetAt");
+                    b.HasIndex("AccountType", "Date");
 
-                    b.ToTable("EquityResets");
+                    b.ToTable("FundsChanges");
                 });
 
             modelBuilder.Entity("Models.InstrumentSpread", b =>
@@ -692,6 +692,28 @@ namespace DataAccess.MigrationsPostgreSQL
                     b.HasKey("Id");
 
                     b.ToTable("UserSettings");
+                });
+
+            modelBuilder.Entity("Models.YearClosing", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("LastDay")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Year")
+                        .IsUnique();
+
+                    b.ToTable("YearClosings");
                 });
 
             modelBuilder.Entity("Models.Trades.BrunchBreak", b =>

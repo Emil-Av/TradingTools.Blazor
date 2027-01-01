@@ -66,8 +66,13 @@ namespace TradingTools.Blazor.Components.Pages
         private IEnumerable<(int Id, string Label)> SampleSizeOptions => Trades
             .Where(MatchesStrategyAndTimeFrame)
             .DistinctBy(t => t.SampleSizeId)
-            .OrderBy(t => t.Strategy).ThenBy(t => t.TimeFrame).ThenBy(t => t.SampleSizeNumber)
-            .Select(t => (t.SampleSizeId, $"{MyEnumConverter.StrategyFromEnum(t.Strategy)} {MyEnumConverter.TimeFrameFromEnum(t.TimeFrame)} · #{t.SampleSizeNumber}"));
+            .OrderBy(t => t.Strategy).ThenBy(t => t.TimeFrame).ThenBy(t => t.SampleSizeYear).ThenBy(t => t.SampleSizeNumber)
+            .Select(t => (t.SampleSizeId, $"{MyEnumConverter.StrategyFromEnum(t.Strategy)} {MyEnumConverter.TimeFrameFromEnum(t.TimeFrame)} · {SampleSizeLabel(t)}"));
+
+        private string SampleSizeLabel(DashboardTrade t) => $"#{t.SampleSizeNumber}{(SeveralYears ? $" ({t.SampleSizeYear})" : "")}";
+
+        /// <summary>The sample sizes are numbered per year, so their year is added when the trades are of more than one.</summary>
+        private bool SeveralYears => Trades.Select(t => t.SampleSizeYear).Distinct().Skip(1).Any();
 
         private bool MatchesStrategyAndTimeFrame(DashboardTrade t) =>
             (_filterStrategy == All || t.Strategy.ToString() == _filterStrategy)

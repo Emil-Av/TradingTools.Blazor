@@ -1,6 +1,6 @@
 @using System.Globalization
 @using TradingTools.Blazor.Services.Dashboard
-@* The dashboard's equity curve: the balance after each trade. Plain SVG; the hover read-out is drawn by
+@* The dashboard's equity curve: the balance after each trade, and after money was added or withdrawn. Plain SVG; the hover read-out is drawn by
    wwwroot/js/equityChart.js from the points in data-points, entirely in the browser. *@
 
 @if (Points.Count < 2)
@@ -11,7 +11,7 @@ else
 {
     <div class="app-equity">
         <div class="app-equity-scroll">
-            <svg class="app-equity-plot" viewBox="0 0 @W @H" role="img" aria-label="Balance after each trade" data-points="@_hoverPoints">
+            <svg class="app-equity-plot" viewBox="0 0 @W @H" role="img" aria-label="Balance after each trade, deposit and withdrawal" data-points="@_hoverPoints">
                 @foreach (var tick in _ticks)
                 {
                     <g>
@@ -24,14 +24,13 @@ else
                 <line x1="@F(Left)" x2="@F(W - Right)" y1="@F(Y(StartBalance))" y2="@F(Y(StartBalance))"
                       stroke="var(--app-text-secondary)" stroke-dasharray="3 4" stroke-width="1" />
     
-                @* Where the curve was reset: the balance jumps to the amount entered then. *@
-                @for (int i = 1; i < Points.Count; i++)
+                @* Where the balance changed without a trade: money added or withdrawn, or a new year that starts over. *@
+                @foreach (var (i, mark, row) in _marks)
                 {
-                    if (!Points[i].IsReset) continue;
                     @* In a <g>: Razor would take an SVG <text> directly inside a code block for its own text tag. *@
                     <g>
                         <line x1="@F(X(i))" x2="@F(X(i))" y1="@F(EquityTop)" y2="@F(EquityBottom)" stroke="var(--app-text-secondary)" stroke-width="1" stroke-dasharray="1 4" />
-                        <text x="@F(X(i) + (NearRightEdge(i) ? -5 : 5))" y="@F(EquityTop + 9)" text-anchor="@(NearRightEdge(i) ? "end" : "start")" font-size="9.5" letter-spacing="1" fill="var(--app-text-secondary)">RESET</text>
+                        <text x="@F(X(i) + (NearRightEdge(i) ? -5 : 5))" y="@F(MarkY(row))" text-anchor="@(NearRightEdge(i) ? "end" : "start")" font-size="9.5" fill="var(--app-text-secondary)">@mark</text>
                     </g>
                 }
 
@@ -40,7 +39,7 @@ else
     
                 @* Emphasised endpoint *@
                 <circle cx="@F(X(_last))" cy="@F(Y(Points[_last].Balance))" r="4.5" fill="var(--app-surface)" stroke="var(--app-accent)" stroke-width="2" />
-                <text x="@F(X(_last) - 10)" y="@F(Y(Points[_last].Balance) - 10)" text-anchor="end" font-size="12" font-weight="600" fill="var(--app-text-primary)">@DashboardFormat.Euro(Points[_last].Balance)</text>
+                <text x="@F(X(_last) - 10)" y="@F(Math.Max(Y(Points[_last].Balance) - 10, 11))" text-anchor="end" font-size="12" font-weight="600" fill="var(--app-text-primary)">@DashboardFormat.Euro(Points[_last].Balance)</text>
     
                 <text x="@F(Left)" y="@F(H - 4)" font-size="10.5" fill="var(--app-text-secondary)">@DateLabel(Points[1].Date)</text>
                 <text x="@F(W - Right)" y="@F(H - 4)" text-anchor="end" font-size="10.5" fill="var(--app-text-secondary)">@DateLabel(Points[_last].Date)</text>
@@ -61,7 +60,7 @@ else
 }
 
 @code {
-    /// <summary>The curve from <see cref="DashboardStats.EquityCurve"/>: the starting point first.</summary>
+    /// <summary>The curve from <see cref="EquityCurves"/>: the starting point first.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<DashboardStats.EquityPoint> Points { get; set; } = [];
 
     /// <summary>The balance at the left end of the curve: the dashed reference line.</summary>
@@ -71,12 +70,16 @@ else
 
     // Geometry in viewBox units; the dates go under the chart.
     private const double W = 800, H = 300, Left = 64, Right = 18;
+    private const double MarkWidth = 60;
     private const double EquityTop = 14, EquityBottom = 272;
 
     private int _last;
     private double _low, _high;
     private List<double> _ticks = [];
     private string _line = "", _area = "";
+
+    /// <summary>The steps with their text, at the top or bottom of the chart, away from the end balance. Close ones are stacked.</summary>
+    private List<(int Index, string Text, int Row)> _marks = [];
 
     /// <summary>
     /// For the hover read-out: per point its position (x, y in viewBox units), date, balance and that
@@ -98,8 +101,16 @@ else
         _ticks = [];
         for (double tick = _low; tick <= _high + step / 1000; tick += step) _ticks.Add(tick);
 
-        _line = string.Concat(balances.Select((b, i) => $"{(i == 0 ? "M" : "L")}{F(X(i))} {F(Y(b))}"));
-        _area = $"M{F(X(0))} {F(EquityBottom)}" + string.Concat(balances.Select((b, i) => $"L{F(X(i))} {F(Y(b))}")) + $"L{F(X(_last))} {F(EquityBottom)}Z";
+        _line = string.Concat(balances.Select((b, i) => $"{(i == 0 ? "M" : "L")}{Step(i)}{F(X(i))} {F(Y(b))}"));
+        _area = $"M{F(X(0))} {F(EquityBottom)}" + string.Concat(balances.Select((b, i) => $"L{Step(i)}{F(X(i))} {F(Y(b))}")) + $"L{F(X(_last))} {F(EquityBottom)}Z";
+
+        _marks = [];
+        for (int i = 1; i < Points.Count; i++)
+        {
+            if (Mark(Points[i]) is not { } text) continue;
+            bool close = _marks.Count > 0 && MarkLeft(i) < MarkLeft(_marks[^1].Index) + MarkWidth;
+            _marks.Add((i, text, close ? (_marks[^1].Row + 1) % 5 : 0));
+        }
 
         _hoverPoints = System.Text.Json.JsonSerializer.Serialize(Points.Select((p, i) =>
         {
@@ -109,13 +120,31 @@ else
                 Math.Round(Y(p.Balance), 2),
                 p.Date is { } date ? date.ToString("ddd, dd MMM yyyy", Inv) : "Start",
                 DashboardFormat.Euro(p.Balance),
-                i == 0 ? null : p.IsReset ? "Curve reset" : DashboardFormat.SignedEuro(result),
-                p.IsReset ? 0 : result);
+                i == 0 ? null
+                    : p.StartOfYear is { } year ? $"{year} starts"
+                    : p.Funds is { } funds ? $"{DashboardFormat.Euro(Math.Abs(funds))} {(funds > 0 ? "added" : "withdrawn")}"
+                    : DashboardFormat.SignedEuro(result),
+                IsStep(p) ? 0 : result);
         }));
     }
 
-    /// <summary>A reset near the right end of the chart gets its label on the left of its line, so it isn't cut off.</summary>
-    private bool NearRightEdge(int index) => X(index) > W - Right - 48;
+    /// <summary>The balance changed without a trade: drawn as an upright step, not as a slope.</summary>
+    private static bool IsStep(DashboardStats.EquityPoint point) => point.StartOfYear is not null || point.Funds is not null;
+
+    /// <summary>The corner of a step: across at the old balance first. Empty for a trade.</summary>
+    private string Step(int index) => index > 0 && IsStep(Points[index]) ? $"{F(X(index))} {F(Y(Points[index - 1].Balance))}L" : "";
+
+    private double MarkY(int row) =>
+        Y(Points[_last].Balance) > (EquityTop + EquityBottom) / 2 ? EquityTop + 9 + row * 12 : EquityBottom - 6 - row * 12;
+
+    /// <summary>What is written at a step; null for a trade.</summary>
+    private static string? Mark(DashboardStats.EquityPoint point) =>
+        point.StartOfYear is { } year ? year.ToString(Inv) : point.Funds is { } funds ? DashboardFormat.SignedEuro(funds) : null;
+
+    /// <summary>A mark near the right end of the chart gets its label on the left of its line, so it isn't cut off.</summary>
+    private bool NearRightEdge(int index) => X(index) > W - Right - MarkWidth;
+
+    private double MarkLeft(int index) => X(index) - (NearRightEdge(index) ? MarkWidth : 0);
 
     private double X(int index) => Left + (W - Left - Right) * index / _last;
     private double Y(double balance) => EquityBottom - (EquityBottom - EquityTop) * (balance - _low) / (_high - _low);

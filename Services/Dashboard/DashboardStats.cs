@@ -8,9 +8,6 @@ namespace TradingTools.Blazor.Services.Dashboard
     /// </summary>
     public static class DashboardStats
     {
-        /// <summary>The starting balance used when none is given: what the account amount was before it became a setting.</summary>
-        public const double DefaultStartingBalance = 2000;
-
         public sealed record Streak(EOutcome? Outcome, int Length);
 
         /// <param name="AvgWinEuro">Average euro result of the winning trades, add-ons included.</param>
@@ -23,7 +20,6 @@ namespace TradingTools.Blazor.Services.Dashboard
             int Breakevens,
             double? WinRate,
             double NetEuro,
-            double Balance,
             double? AvgWinEuro,
             double? AvgLossEuro,
             double? AvgWinPoints,
@@ -33,12 +29,14 @@ namespace TradingTools.Blazor.Services.Dashboard
             int WorstLossStreak,
             int TradesWithoutResult);
 
-        /// <param name="IsReset">The point where the equity curve was reset: the balance jumps to the amount entered then (see <see cref="Settings.AccountEquitySettings"/>).</param>
-        public sealed record EquityPoint(DateOnly? Date, double Balance, bool IsReset = false);
+        /// <summary>A point of the equity curve (see <see cref="EquityCurves"/>): the balance after a trade. The first one is the start, without a date.</summary>
+        /// <param name="StartOfYear">The year that begins here, after another one: the balance jumps to what the account starts that year with (see <see cref="Settings.AccountEquitySettings"/>).</param>
+        /// <param name="Funds">Not a trade: money added (more than 0) or withdrawn (less than 0) at this point.</param>
+        public sealed record EquityPoint(DateOnly? Date, double Balance, int? StartOfYear = null, double? Funds = null);
 
         public sealed record Breakdown(string Name, int Trades, int Wins, int Losses, double? WinRate, double NetEuro);
 
-        public static Summary Summarize(IReadOnlyList<DashboardTrade> trades, double startingBalance = DefaultStartingBalance)
+        public static Summary Summarize(IReadOnlyList<DashboardTrade> trades)
         {
             int wins = trades.Count(t => t.Outcome == EOutcome.Win);
             int losses = trades.Count(t => t.Outcome == EOutcome.Loss);
@@ -57,7 +55,6 @@ namespace TradingTools.Blazor.Services.Dashboard
                 breakevens,
                 winRate,
                 Cents(netEuro),
-                Cents(startingBalance + netEuro),
                 AverageOf(trades, EOutcome.Win, t => t.Euro),
                 AverageOf(trades, EOutcome.Loss, t => t.Euro),
                 AverageOf(trades, EOutcome.Win, t => t.TotalPoints),
@@ -109,35 +106,13 @@ namespace TradingTools.Blazor.Services.Dashboard
             return (new Streak(outcome, length), bestWin, worstLoss);
         }
 
-        /// <summary>
-        /// Account balance after each trade, starting from <paramref name="startingBalance"/>. The first
-        /// point is the starting balance itself (no date). Trades without a euro result don't move
-        /// the balance and don't add a point.
-        /// </summary>
-        public static List<EquityPoint> EquityCurve(IEnumerable<DashboardTrade> trades, double startingBalance = DefaultStartingBalance)
-        {
-            var points = new List<EquityPoint> { new(null, startingBalance) };
-
-            // Accumulate the net result exactly the way Summarize does (from 0, in the same order) and
-            // add the starting balance per point, so the last point always equals Summary.Balance.
-            double net = 0;
-            foreach (var trade in trades)
-            {
-                if (trade.Euro is not { } euro) continue;
-                net += euro;
-                points.Add(new EquityPoint(trade.Date, Cents(startingBalance + net)));
-            }
-
-            return points;
-        }
-
-        /// <summary>Largest peak-to-trough drop of the balance, in euro (0 or positive). A reset point starts the peak over: the jump to the new amount is not a loss.</summary>
+        /// <summary>Largest peak-to-trough drop of the balance, in euro (0 or positive). A new year starts the peak over, and money added or withdrawn moves it along: neither is won or lost.</summary>
         public static double MaxDrawdown(IEnumerable<EquityPoint> curve)
         {
             double peak = double.MinValue, maxDrawdown = 0;
             foreach (var point in curve)
             {
-                peak = point.IsReset ? point.Balance : Math.Max(peak, point.Balance);
+                peak = point.StartOfYear is not null ? point.Balance : Math.Max(peak + (point.Funds ?? 0), point.Balance);
                 maxDrawdown = Math.Max(maxDrawdown, peak - point.Balance);
             }
             return maxDrawdown;

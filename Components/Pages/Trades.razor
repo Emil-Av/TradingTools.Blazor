@@ -10,15 +10,20 @@
 
 <div class="app-content">
 
-<TopBar Title="Trades" />
+<TopBar Title="Trades">
+    @if (_vm is not null)
+    {
+        <YearSelect Year="_vm.Year" YearChanged="ChangeYear" Years="_vm.Years" Disabled="_loading" />
+    }
+</TopBar>
 
 @* The filter: all parts apply together, to the trades of the selected strategy, account and timeframe, across
-   their sample sizes. The period is "All" or From / To. *@
+   their sample sizes, in the selected year. The period is "All" or From / To. *@
 @if (_vm is not null)
 {
     <div class="app-card app-trades-range">
         <MudButton Variant="@(_filterAll ? Variant.Filled : Variant.Outlined)" Color="@(_filterAll ? Color.Primary : Color.Default)" Size="Size.Small"
-                   OnClick="ToggleAllDatesAsync" Disabled="_loading" title="Every trade, whatever its date">All</MudButton>
+                   OnClick="ToggleAllDatesAsync" Disabled="_loading" title="@(Year is { } y ? $"Every trade of {y}" : "Every trade, whatever its date")">All</MudButton>
         <div class="app-trades-range-date">
             <MudDatePicker Culture="AppCulture.DatePicker" Margin="Margin.Dense" Label="From" Variant="Variant.Outlined" Clearable="true"
                            Date="_filterFrom" DateChanged="SetFilterFromAsync" />
@@ -71,8 +76,23 @@ else if (_vm is not null && Filtering && CurrentTradeObj is null)
         </MudText>
     </div>
 }
+else if (_vm is { Year: { } year } && CurrentTradeObj is null)
+{
+    @* A new year starts blank. The selection stays, to go to another year, account or strategy. *@
+    <div style="display:flex; justify-content:flex-end;">@SelectionSelects(_vm)</div>
+    <div class="app-card" style="padding:48px; text-align:center;">
+        <MudText Typo="Typo.h6">No trades in @year yet</MudText>
+        <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary); margin-top:6px;">
+            @MyEnumConverter.StrategyFromEnum(_vm.CurrentSampleSize.Strategy) · @MyEnumConverter.TimeFrameFromEnum(_vm.CurrentSampleSize.TimeFrame) · @MyEnumConverter.AccountLabel(_vm.CurrentSampleSize.SampleSizeType). Choose another year at the top to see its trades.
+        </MudText>
+    </div>
+}
 else if (_vm is null || CurrentTradeObj is null)
 {
+    @if (_vm is not null)
+    {
+        <div style="display:flex; justify-content:flex-end;">@SelectionSelects(_vm)</div>
+    }
     <div class="app-card" style="padding:48px; text-align:center;">
         <MudText Typo="Typo.h6">No trades yet</MudText>
         <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary); margin-top:6px;">Log your first trade to see it here.</MudText>
@@ -101,25 +121,7 @@ else
             <MudText Typo="Typo.body2" Style="color:var(--app-text-secondary);">@CurrentBase!.Date.ToString("MMM d, yyyy")</MudText>
         </div>
 
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <MudSelect T="Strategy" Value="_vm.CurrentSampleSize.Strategy" ValueChanged="ChangeStrategy" Dense="true" Variant="Variant.Outlined" Style="min-width:160px;">
-                @foreach (var s in _vm.AvailableStrategies)
-                {
-                    <MudSelectItem Value="@s">Strategy: @MyEnumConverter.StrategyFromEnum(s)</MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect T="SampleSizeType" Value="_vm.CurrentSampleSize.SampleSizeType" ValueChanged="ChangeType" Dense="true" Variant="Variant.Outlined" Style="min-width:150px;">
-                <MudSelectItem Value="SampleSizeType.Trade">Type: Real</MudSelectItem>
-                <MudSelectItem Value="SampleSizeType.DemoTrading">Type: Demo</MudSelectItem>
-                <MudSelectItem Value="SampleSizeType.PaperTrade">Type: Paper Trade</MudSelectItem>
-            </MudSelect>
-            <MudSelect T="TimeFrame" Value="_vm.CurrentSampleSize.TimeFrame" ValueChanged="ChangeTimeFrame" Dense="true" Variant="Variant.Outlined" Style="min-width:140px;">
-                @foreach (var tf in _vm.AvailableTimeframes)
-                {
-                    <MudSelectItem Value="@tf">Timeframe: @MyEnumConverter.TimeFrameFromEnum(tf)</MudSelectItem>
-                }
-            </MudSelect>
-        </div>
+        @SelectionSelects(_vm)
     </div>
 
     <div style="display:flex; flex-direction:column; gap:20px;">
@@ -466,3 +468,28 @@ else
 }
 
 </div>
+
+@code {
+    /// <summary>The strategy, account and timeframe on show; also there while the selection has no trades.</summary>
+    private RenderFragment SelectionSelects(TradesVM vm) => @<text>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <MudSelect T="Strategy" Value="vm.CurrentSampleSize.Strategy" ValueChanged="ChangeStrategy" Dense="true" Variant="Variant.Outlined" Style="min-width:160px;">
+                @foreach (var s in vm.AvailableStrategies)
+                {
+                    <MudSelectItem Value="@s">Strategy: @MyEnumConverter.StrategyFromEnum(s)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="SampleSizeType" Value="vm.CurrentSampleSize.SampleSizeType" ValueChanged="ChangeType" Dense="true" Variant="Variant.Outlined" Style="min-width:150px;">
+                <MudSelectItem Value="SampleSizeType.Trade">Type: Real</MudSelectItem>
+                <MudSelectItem Value="SampleSizeType.DemoTrading">Type: Demo</MudSelectItem>
+                <MudSelectItem Value="SampleSizeType.PaperTrade">Type: Paper Trade</MudSelectItem>
+            </MudSelect>
+            <MudSelect T="TimeFrame" Value="vm.CurrentSampleSize.TimeFrame" ValueChanged="ChangeTimeFrame" Dense="true" Variant="Variant.Outlined" Style="min-width:140px;">
+                @foreach (var tf in vm.AvailableTimeframes)
+                {
+                    <MudSelectItem Value="@tf">Timeframe: @MyEnumConverter.TimeFrameFromEnum(tf)</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    </text>;
+}

@@ -12,6 +12,7 @@ using SharedEnums.Enums;
 using System.Diagnostics;
 using TradingTools.Blazor.Services.AddOns;
 using TradingTools.Blazor.Services.Interfaces;
+using TradingTools.Blazor.Services.Reviews;
 using TradingTools.Blazor.Services.Screenshots;
 using TradingTools.Blazor.Services.Settings;
 using TradingTools.Blazor.Services.Validation;
@@ -35,95 +36,95 @@ namespace TradingTools.Blazor.Services
         private readonly IWebHostEnvironment webHostEnvironment = webHostEnvironment;
         private readonly DeleteTradeService _deleteTradeService = deleteTradeService;
         private readonly ITradeValidationMonitor _validationMonitor = validationMonitor;
-        private List<SampleSize> _allSampleSizes = [];
-        private TradesVM _tradesVM = new();
+        private readonly TradesVM _tradesVM = new();
 
-        public async Task<TradesVM> LoadTypeAsync(SampleSizeType sampleSizeType, Strategy strategy)
+        private async Task<SampleSizeYears> LoadYearsAsync() => await SampleSizeYears.LoadAsync(_db, await _settings.GetYearsAsync());
+
+        public async Task<TradesVM> LoadTypeAsync(SampleSizeType sampleSizeType, Strategy strategy, int? year)
         {
-            _allSampleSizes = await _unitOfWork.SampleSize.GetAllAsync(sampleSize =>
-                                                                        sampleSize.SampleSizeType == sampleSizeType,
-                                                                        includeProperties: "Review");
-            if (!_allSampleSizes.Any())
-            {
-                await InitializeTradesViewModelAsync();
-            }
+            var sampleSizes = await GetAllSampleSizes();
+            bool traded = sampleSizes.Any(s => s.SampleSizeType == sampleSizeType && s.Strategy == strategy);
 
-            Strategy availableStrategy = _allSampleSizes.Any(s => s.Strategy == strategy) ? strategy : _allSampleSizes.First().Strategy;
-
-            await SetViewModel(availableStrategy);
-            return _tradesVM;
+            // A strategy the account never traded: the latest one it did.
+            return await ShowLatestAsync(sampleSizes, sampleSizeType, traded ? strategy : null, timeFrame: null, year);
         }
 
-        public async Task<TradesVM> LoadStrategyAsync(Strategy strategy, SampleSizeType sampleSizeType)
+        public async Task<TradesVM> LoadStrategyAsync(Strategy strategy, SampleSizeType sampleSizeType, int? year) =>
+            await ShowLatestAsync(await GetAllSampleSizes(), sampleSizeType, strategy, timeFrame: null, year);
+
+        public async Task<TradesVM> LoadTimeFrameAsync(TradesLoadTimeFrameRequestModel requestModel, int? year) =>
+            await ShowLatestAsync(await GetAllSampleSizes(), requestModel.SampleSizeType, requestModel.Strategy, requestModel.TimeFrame, year);
+
+        public async Task<TradesVM> LoadSampleSizeNumberAsync(int sampleSizeId, int? year)
         {
-            _allSampleSizes = [.. (await _unitOfWork.SampleSize
-                .GetAllAsync(sampleSize => sampleSize.SampleSizeType == sampleSizeType, includeProperties: "Review"))
-                .OrderBy(sampleSize => sampleSize.Id)];
+            var sampleSizes = await GetAllSampleSizes();
+            var years = await LoadYearsAsync();
 
-            if (!_allSampleSizes.Any())
-            {
-                await InitializeTradesViewModelAsync();
-            }
-            await SetViewModel(strategy);
-            return _tradesVM;
-        }
+            // Opened from a link, it may be one of another year than the selected one.
+            if (!years.IsIn(sampleSizeId, year)) year = years.YearOf(sampleSizeId);
 
-        public async Task<TradesVM> LoadTimeFrameAsync(TradesLoadTimeFrameRequestModel requestModel)
-        {
-            _allSampleSizes = [.. (await _unitOfWork.SampleSize.GetAllAsync(sampleSize => sampleSize.Strategy == requestModel.Strategy &&
-                                                                                     sampleSize.SampleSizeType == requestModel.SampleSizeType &&
-                                                                                     sampleSize.TimeFrame == requestModel.TimeFrame,
-                                                                                     includeProperties: "Review")).OrderBy(sampleSize => sampleSize.Id)];
-
-            if (!_allSampleSizes.Any())
-            {
-                await InitializeTradesViewModelAsync();
-            }
-
-            await SetViewModel();
-
-            return _tradesVM;
-        }
-
-        public async Task<TradesVM> LoadSampleSizeNumberAsync(int sampleSizeId)
-        {
-            _allSampleSizes = await GetAllSampleSizes();
-
-            if (!_allSampleSizes.Any())
-            {
-                return _tradesVM;
-            }
-
-            await SetViewModel(sampleSizeId);
-
+            await ShowAsync(sampleSizes, years, sampleSizes.First(s => s.Id == sampleSizeId), year);
             return _tradesVM;
         }
 
         /// <summary>
-        /// The page's first view: the latest trade of the default account (Settings). The type, strategy and
-        /// timeframe can still be changed on the page. Falls back to the latest trade of any account while the
+        /// The page's first view: the latest trade of the default account (Settings) in the year. The year, type, strategy
+        /// and timeframe can still be changed on the page. Falls back to the account of the latest trade while the
         /// default account has none yet.
         /// </summary>
-        public async Task<TradesVM> InitializeTradesViewModelAsync()
+        public async Task<TradesVM> InitializeTradesViewModelAsync(int? year)
         {
-            _allSampleSizes = await GetAllSampleSizes();
-
+            var sampleSizes = await GetAllSampleSizes();
             var account = await _settings.GetDefaultAccountAsync();
-            if (_allSampleSizes.Any(sampleSize => sampleSize.SampleSizeType == account))
-            {
-                _allSampleSizes = [.. _allSampleSizes.Where(sampleSize => sampleSize.SampleSizeType == account)];
-            }
+            if (sampleSizes.Count > 0 && !sampleSizes.Any(s => s.SampleSizeType == account)) account = sampleSizes[^1].SampleSizeType;
 
-            if (!_allSampleSizes.Any())
-            {
-                return _tradesVM;
-            }
+            return await ShowLatestAsync(sampleSizes, account, strategy: null, timeFrame: null, year);
+        }
 
-            await SetViewModel();
-            _tradesVM.ErrorMsg = _tradesVM.CurrentTrade is null ? "No trade for the selected paramaters." : string.Empty;
+        /// <summary>
+        /// Shows the latest sample size of the selection in the year. A strategy or timeframe that is null isn't chosen: the
+        /// latest one is taken. Without trades in the year the page is empty, with the selection kept to choose another.
+        /// </summary>
+        private async Task<TradesVM> ShowLatestAsync(List<SampleSize> sampleSizes, SampleSizeType type, Strategy? strategy, TimeFrame? timeFrame, int? year)
+        {
+            var years = await LoadYearsAsync();
+            var matching = sampleSizes
+                .Where(s => s.SampleSizeType == type && (strategy is null || s.Strategy == strategy) && (timeFrame is null || s.TimeFrame == timeFrame))
+                .ToList();
+
+            year = YearSelection.KeepIfOffered(year, YearsOf(sampleSizes, years, type), years.CurrentYear);
+            var latest = matching.LastOrDefault(s => years.IsIn(s.Id, year));
+            await ShowAsync(sampleSizes, years, latest ?? new SampleSize
+            {
+                SampleSizeType = type,
+                Strategy = strategy ?? matching.LastOrDefault()?.Strategy ?? Strategy.SRS,
+                TimeFrame = timeFrame ?? matching.LastOrDefault()?.TimeFrame ?? TimeFrame.M15
+            }, year);
 
             return _tradesVM;
         }
+
+        /// <param name="current">The sample size to show; one that isn't saved (id 0) stands for a selection without trades.</param>
+        private async Task ShowAsync(List<SampleSize> sampleSizes, SampleSizeYears years, SampleSize current, int? year)
+        {
+            var ofAccount = sampleSizes.Where(s => s.SampleSizeType == current.SampleSizeType).ToList();
+            var ofStrategy = ofAccount.Where(s => s.Strategy == current.Strategy).ToList();
+
+            _tradesVM.Year = year;
+            _tradesVM.Years = YearsOf(sampleSizes, years, current.SampleSizeType);
+            _tradesVM.CurrentSampleSize = current;
+            _tradesVM.SampleSizes = [.. ofStrategy.Where(s => s.TimeFrame == current.TimeFrame && years.IsIn(s.Id, year))];
+
+            // Of all years, so a strategy or timeframe can also be chosen while the year has no trades of it yet.
+            _tradesVM.AvailableStrategies = [.. ofAccount.Select(s => s.Strategy).Append(current.Strategy).Distinct().Order()];
+            _tradesVM.AvailableTimeframes = [.. ofStrategy.Select(s => s.TimeFrame).Append(current.TimeFrame).Distinct().Order()];
+
+            if (current.Id == 0) _tradesVM.AllTradesInSampleSize = [];
+            else await SetCurrentTrade();
+        }
+
+        private static List<int> YearsOf(List<SampleSize> sampleSizes, SampleSizeYears years, SampleSizeType type) =>
+            YearSelection.Options(years.Of(sampleSizes.Where(s => s.SampleSizeType == type).Select(s => s.Id)), years.CurrentYear);
 
         public TradesVM InitializeNewTradeTradesViewModel()
         {
@@ -134,9 +135,81 @@ namespace TradingTools.Blazor.Services
         {
             await _unitOfWork.BaseTrade.UpdateAsync(tradeData);
             await _addOnStore.StageReplaceAsync(tradeData.Id, tradeData.AddOns);
-            await _unitOfWork.SaveAsync();
+            var undoMove = await StageMoveToItsYearAsync(tradeData.Id);
+            try
+            {
+                await _unitOfWork.SaveAsync();
+            }
+            catch
+            {
+                undoMove?.Invoke();
+                throw;
+            }
+
+            tradeData.SampleSizeId = (await _db.BaseTrades.FindAsync(tradeData.Id))!.SampleSizeId;
             tradeData.SortAddOns(); // new add-ons now have their ids
             _validationMonitor.RequestValidation();
+        }
+
+        /// <summary>
+        /// A sample size holds the trades of one year. When the trade's date was changed to another trading year, it goes where a
+        /// new trade of that date would (see <see cref="NewTradeService"/>): to the year's last sample size, or a new one when
+        /// that is full or the year has none. A sample size left without trades is deleted, as when its last trade is deleted.
+        /// Only stages the changes; they are saved together with the trade.
+        /// </summary>
+        /// <returns>Takes the staged move back, for when saving fails; null when the trade stays where it is.</returns>
+        private async Task<Action?> StageMoveToItsYearAsync(int tradeId)
+        {
+            var trade = (await _db.BaseTrades.FindAsync(tradeId))!;
+            var tradingYears = await _settings.GetYearsAsync();
+            int year = tradingYears.YearOf(trade.Date);
+            if (year == tradingYears.YearOf(_db.Entry(trade).Property(t => t.Date).OriginalValue)) return null;
+
+            var old = await _db.SampleSizes.Include(s => s.Review).FirstAsync(s => s.Id == trade.SampleSizeId);
+            var alike = await _db.SampleSizes
+                .Where(s => s.SampleSizeType == old.SampleSizeType && s.Strategy == old.Strategy && s.TimeFrame == old.TimeFrame)
+                .OrderBy(s => s.Id)
+                .ToListAsync();
+            var ids = alike.Select(s => s.Id).ToList();
+            var others = await _db.BaseTrades.AsNoTracking()
+                .Where(t => ids.Contains(t.SampleSizeId) && t.Id != tradeId)
+                .Select(t => new { t.SampleSizeId, t.Date })
+                .ToListAsync();
+
+            var years = new SampleSizeYears(others.Select(t => (t.SampleSizeId, t.Date)), tradingYears);
+            bool alone = others.All(t => t.SampleSizeId != old.Id);
+            var target = alike.LastOrDefault(s => years.YearOf(s.Id) == year);
+            if (target is not null && others.Count(t => t.SampleSizeId == target.Id) >= ReviewSchedule.TradesPerSampleSize) target = null;
+            if (target == old || (target is null && alone)) return null;
+
+            bool isNew = target is null;
+            target ??= new SampleSize { SampleSizeType = old.SampleSizeType, Strategy = old.Strategy, TimeFrame = old.TimeFrame, Review = new Review() };
+            if (isNew) _db.SampleSizes.Add(target);
+            trade.SampleSize = target;
+            _db.ChangeTracker.DetectChanges();
+
+            if (alone)
+            {
+                _db.SampleSizes.Remove(old);
+                if (old.Review is not null) _db.Remove(old.Review);
+            }
+
+            return () =>
+            {
+                if (alone)
+                {
+                    if (old.Review is not null) _db.Entry(old.Review).State = EntityState.Unchanged;
+                    _db.Entry(old).State = EntityState.Unchanged;
+                }
+                trade.SampleSize = old;
+                _db.ChangeTracker.DetectChanges();
+                if (isNew)
+                {
+                    var review = target.Review!;
+                    _db.Entry(target).State = EntityState.Detached;
+                    _db.Entry(review).State = EntityState.Detached;
+                }
+            };
         }
 
         public async Task UpdateResearchData([FromBody] UpdateResearchDataModel updateResearchData)
@@ -207,35 +280,6 @@ namespace TradingTools.Blazor.Services
                 ).OrderBy(sampleSize => sampleSize.Id)];
         }
 
-        private async Task SetViewModel(Strategy strategy)
-        {
-            _tradesVM.CurrentSampleSize = _allSampleSizes.Where(sampleSize => sampleSize.Strategy == strategy).Last();
-            _tradesVM.SampleSizes = _allSampleSizes;
-
-            await SetCurrentTrade();
-            await SetAvailableMenus(strategy);
-        }
-
-        // Overload that accepts a specific sample size ID
-        private async Task SetViewModel(int sampleSizeId)
-        {
-            _tradesVM.CurrentSampleSize = _allSampleSizes.FirstOrDefault(sampleSize => sampleSize.Id == sampleSizeId)!;
-            _tradesVM.SampleSizes = _allSampleSizes;
-
-            await SetCurrentTrade();
-            await SetAvailableMenus();
-        }
-
-        private async Task SetViewModel()
-        {
-            _tradesVM.CurrentSampleSize = _allSampleSizes.Last();
-            _tradesVM.SampleSizes = _allSampleSizes;
-
-            await SetCurrentTrade();
-            await SetAvailableMenus();
-        }
-
-
         private async Task SetCurrentTrade()
         {
             switch (_tradesVM.CurrentSampleSize.Strategy)
@@ -281,67 +325,6 @@ namespace TradingTools.Blazor.Services
 
             _tradesVM.CurrentTrade = _tradesVM.AllTradesInSampleSize.Last() as BaseTrade;
             _tradesVM.SRSTrade = _tradesVM.AllTradesInSampleSize.Last() as SRS;
-        }
-
-        private async Task SetAvailableMenus(Strategy strategy)
-        {
-            SetSampleSizeMenu(strategy);
-            await SetTimeFrames();
-            await SetStrategies();
-            SortMenus();
-        }
-
-        private async Task SetAvailableMenus()
-        {
-            SetSampleSizeMenu();
-            await SetTimeFrames();
-            await SetStrategies();
-            SortMenus();
-        }
-
-        private async Task SetStrategies()
-        {
-            var sampleSizes = (await GetAllSampleSizes()).Where(sampleSize => sampleSize.SampleSizeType == _tradesVM.CurrentSampleSize.SampleSizeType);
-            foreach (SampleSize sampleSize in sampleSizes)
-            {
-                if (!_tradesVM.AvailableStrategies.Contains(sampleSize.Strategy))
-                {
-                    _tradesVM.AvailableStrategies.Add(sampleSize.Strategy);
-                }
-            }
-        }
-
-        private async Task SetTimeFrames()
-        {
-            var sampleSizesForCurrentStrategy = (await GetAllSampleSizes())
-                .Where(sampleSize => sampleSize.Strategy == _tradesVM.CurrentSampleSize.Strategy &&
-                       sampleSize.SampleSizeType == _tradesVM.CurrentSampleSize.SampleSizeType);
-
-            foreach (SampleSize sampleSize in sampleSizesForCurrentStrategy)
-            {
-                if (!_tradesVM.AvailableTimeframes.Contains(sampleSize.TimeFrame))
-                {
-                    _tradesVM.AvailableTimeframes.Add(sampleSize.TimeFrame);
-                }
-            }
-        }
-
-        private void SetSampleSizeMenu(Strategy strategy)
-        {
-            _tradesVM.SampleSizes = [.. _allSampleSizes.Where(sampleSize => sampleSize.Strategy == strategy && sampleSize.TimeFrame == _tradesVM.CurrentSampleSize.TimeFrame)];
-        }
-
-        private void SetSampleSizeMenu()
-        {
-            _tradesVM.SampleSizes = [.. _allSampleSizes.Where(sampleSize => sampleSize.TimeFrame == _tradesVM.CurrentSampleSize.TimeFrame &&
-                                                                            sampleSize.SampleSizeType == _tradesVM.CurrentSampleSize.SampleSizeType &&
-                                                                            sampleSize.Strategy == _tradesVM.CurrentSampleSize.Strategy)];
-        }
-
-        private void SortMenus()
-        {
-            _tradesVM.AvailableTimeframes.Sort();
-            _tradesVM.AvailableStrategies.Sort();
         }
 
         #endregion

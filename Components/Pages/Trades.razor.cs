@@ -183,6 +183,19 @@ namespace TradingTools.Blazor.Components.Pages
 
         #endregion
 
+        /// <summary>The selected year, null for all years; the current one until another is chosen or a link opens one.</summary>
+        private int? Year => _vm is null ? _tradingYears.Current : _vm.Year;
+
+        private TradingYears _tradingYears = TradingYears.Calendar(DateTime.Today.Year);
+
+        /// <summary>The Year dropdown: the same strategy, account and timeframe in another year.</summary>
+        private Task ChangeYear(int? year) => ReloadAsync(vm => TradesService.LoadTimeFrameAsync(new TradesLoadTimeFrameRequestModel
+        {
+            Strategy = vm.CurrentSampleSize.Strategy,
+            SampleSizeType = vm.CurrentSampleSize.SampleSizeType,
+            TimeFrame = vm.CurrentSampleSize.TimeFrame
+        }, year));
+
         private int SampleSizePosition => _vm is null ? 0 : _vm.SampleSizes.FindIndex(s => s.Id == _vm.CurrentSampleSize.Id);
         private bool CanGoPrevSampleSize => !Filtering && SampleSizePosition > 0;
         private bool CanGoNextSampleSize => !Filtering && _vm is not null && SampleSizePosition < _vm.SampleSizes.Count - 1;
@@ -235,6 +248,7 @@ namespace TradingTools.Blazor.Components.Pages
             ValidationMonitor.Changed += OnValidationChanged;
 
             _spreads = await SettingsService.GetSpreadsAsync();
+            _tradingYears = await SettingsService.GetYearsAsync();
             await OpenLinkAsync();
         }
 
@@ -273,7 +287,7 @@ namespace TradingTools.Blazor.Components.Pages
         {
             if (TradeId is { } tradeId && await TradesService.GetSampleSizeIdOfTradeAsync(tradeId) is { } sampleSizeId)
             {
-                _vm = await TradesService.LoadSampleSizeNumberAsync(sampleSizeId);
+                _vm = await TradesService.LoadSampleSizeNumberAsync(sampleSizeId, Year);
                 ResetIndexes();
                 await OnSampleSizeShownAsync();
                 int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == tradeId);
@@ -281,7 +295,7 @@ namespace TradingTools.Blazor.Components.Pages
             }
             else if (SampleSizeId is { } reviewSampleSizeId && await TradesService.SampleSizeExistsAsync(reviewSampleSizeId))
             {
-                _vm = await TradesService.LoadSampleSizeNumberAsync(reviewSampleSizeId);
+                _vm = await TradesService.LoadSampleSizeNumberAsync(reviewSampleSizeId, Year);
                 ResetIndexes();
                 await OnSampleSizeShownAsync();
 
@@ -294,7 +308,7 @@ namespace TradingTools.Blazor.Components.Pages
             }
             else
             {
-                _vm = await TradesService.InitializeTradesViewModelAsync();
+                _vm = await TradesService.InitializeTradesViewModelAsync(Year);
                 ResetIndexes();
                 await OnSampleSizeShownAsync();
             }
@@ -343,7 +357,7 @@ namespace TradingTools.Blazor.Components.Pages
             _browsing = true;
             try
             {
-                _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[position].Id);
+                _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[position].Id, Year);
                 _tradeIndex = step.AtLastTrade ? Math.Max(0, _vm.AllTradesInSampleSize.Count - 1) : 0;
                 _screenshotIndex = 0;
                 await OnSampleSizeShownAsync();
@@ -376,7 +390,8 @@ namespace TradingTools.Blazor.Components.Pages
             _filterFrom is { } from ? DateOnly.FromDateTime(from) : null,
             _filterTo is { } to ? DateOnly.FromDateTime(to) : null,
             _filterSymbol,
-            _filterOutcome);
+            _filterOutcome,
+            Year is { } year ? _tradingYears.Get(year) : null);
 
         /// <summary>"All": every trade, whatever its date - the dates are cleared.</summary>
         private async Task ToggleAllDatesAsync()
@@ -466,13 +481,13 @@ namespace TradingTools.Blazor.Components.Pages
             var scope = _vm.CurrentSampleSize;
             // Back on the trade's own sample size; with no trade on screen (nothing matched), on the same strategy, account and timeframe.
             _vm = shown is not null
-                ? await TradesService.LoadSampleSizeNumberAsync(shown.SampleSizeId)
+                ? await TradesService.LoadSampleSizeNumberAsync(shown.SampleSizeId, Year)
                 : await TradesService.LoadTimeFrameAsync(new TradesLoadTimeFrameRequestModel
                 {
                     Strategy = scope.Strategy,
                     SampleSizeType = scope.SampleSizeType,
                     TimeFrame = scope.TimeFrame
-                });
+                }, Year);
             ResetIndexes();
             int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == shown?.Id);
             if (index >= 0) _tradeIndex = index;
@@ -520,7 +535,7 @@ namespace TradingTools.Blazor.Components.Pages
         {
             if (!CanGoPrevSampleSize || _vm is null) return;
             _loading = true;
-            _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[SampleSizePosition - 1].Id);
+            _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[SampleSizePosition - 1].Id, Year);
             ResetIndexes();
             await OnSampleSizeShownAsync();
             _loading = false;
@@ -530,44 +545,32 @@ namespace TradingTools.Blazor.Components.Pages
         {
             if (!CanGoNextSampleSize || _vm is null) return;
             _loading = true;
-            _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[SampleSizePosition + 1].Id);
+            _vm = await TradesService.LoadSampleSizeNumberAsync(_vm.SampleSizes[SampleSizePosition + 1].Id, Year);
             ResetIndexes();
             await OnSampleSizeShownAsync();
             _loading = false;
         }
 
-        private async Task ChangeStrategy(Strategy strategy)
-        {
-            if (_vm is null) return;
-            _loading = true;
-            _vm = await TradesService.LoadStrategyAsync(strategy, _vm.CurrentSampleSize.SampleSizeType);
-            ResetIndexes();
-            await OnSampleSizeShownAsync();
-            await ReapplyFilterAsync();
-            _loading = false;
-        }
+        private Task ChangeStrategy(Strategy strategy) =>
+            ReloadAsync(vm => TradesService.LoadStrategyAsync(strategy, vm.CurrentSampleSize.SampleSizeType, Year));
 
-        private async Task ChangeType(SampleSizeType type)
-        {
-            if (_vm is null) return;
-            _loading = true;
-            _vm = await TradesService.LoadTypeAsync(type, _vm.CurrentSampleSize.Strategy);
-            ResetIndexes();
-            await OnSampleSizeShownAsync();
-            await ReapplyFilterAsync();
-            _loading = false;
-        }
+        private Task ChangeType(SampleSizeType type) =>
+            ReloadAsync(vm => TradesService.LoadTypeAsync(type, vm.CurrentSampleSize.Strategy, Year));
 
-        private async Task ChangeTimeFrame(TimeFrame timeFrame)
-        {
-            if (_vm is null) return;
-            _loading = true;
-            _vm = await TradesService.LoadTimeFrameAsync(new TradesLoadTimeFrameRequestModel
+        private Task ChangeTimeFrame(TimeFrame timeFrame) =>
+            ReloadAsync(vm => TradesService.LoadTimeFrameAsync(new TradesLoadTimeFrameRequestModel
             {
-                Strategy = _vm.CurrentSampleSize.Strategy,
-                SampleSizeType = _vm.CurrentSampleSize.SampleSizeType,
+                Strategy = vm.CurrentSampleSize.Strategy,
+                SampleSizeType = vm.CurrentSampleSize.SampleSizeType,
                 TimeFrame = timeFrame
-            });
+            }, Year));
+
+        /// <summary>Another year, strategy, account or timeframe: its latest sample size, with the filter applied again.</summary>
+        private async Task ReloadAsync(Func<TradesVM, Task<TradesVM>> load)
+        {
+            if (_vm is null || _loading) return; // the queries share one database context
+            _loading = true;
+            _vm = await load(_vm);
             ResetIndexes();
             await OnSampleSizeShownAsync();
             await ReapplyFilterAsync();
@@ -596,6 +599,18 @@ namespace TradingTools.Blazor.Components.Pages
 
         private string? Sanitize(string? html) => string.IsNullOrWhiteSpace(html) ? html : HtmlSanitizer.Sanitize(html);
 
+        /// <summary>The trade's new date is in another year, so it is now in a sample size of that year: shown there.</summary>
+        private async Task FollowMovedTradeAsync(BaseTrade moved)
+        {
+            _vm = await TradesService.LoadSampleSizeNumberAsync(moved.SampleSizeId, Year);
+            ResetIndexes();
+            int index = _vm.AllTradesInSampleSize.FindIndex(t => t is BaseTrade trade && trade.Id == moved.Id);
+            if (index >= 0) _tradeIndex = index;
+            await OnSampleSizeShownAsync();
+            await ReapplyFilterAsync();
+            Snackbar.Add($"The trade is now in a sample size of {_tradingYears.YearOf(moved.Date)}.", Severity.Info);
+        }
+
         private async Task UpdateAsync()
         {
             if (_vm is null || CurrentBase is null) return;
@@ -606,7 +621,9 @@ namespace TradingTools.Blazor.Components.Pages
                 {
                     case 0:
                         RecalculateOutcome(); // a trade saved from here always carries its determined outcome
+                        int sampleSizeId = CurrentBase.SampleSizeId;
                         await TradesService.UpdateTradeDataAsync(CurrentBase);
+                        if (CurrentBase.SampleSizeId != sampleSizeId) await FollowMovedTradeAsync(CurrentBase);
                         break;
                     case 1:
                         await TradesService.UpdateResearchData(new UpdateResearchDataModel
@@ -741,7 +758,7 @@ namespace TradingTools.Blazor.Components.Pages
             {
                 await TradesService.DeleteTrade(new DeleteTradeRequestModel { Id = CurrentBase.Id, Strategy = _vm.CurrentSampleSize.Strategy });
                 Snackbar.Add("Trade deleted.", Severity.Success);
-                _vm = await TradesService.InitializeTradesViewModelAsync();
+                _vm = await TradesService.InitializeTradesViewModelAsync(Year);
                 ResetIndexes();
                 await OnSampleSizeShownAsync();
                 await ReapplyFilterAsync();

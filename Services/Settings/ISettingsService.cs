@@ -3,20 +3,29 @@ using SharedEnums.Enums;
 
 namespace TradingTools.Blazor.Services.Settings
 {
-    /// <summary>One reset of an account's equity curve.</summary>
-    /// <param name="ResetAtUtc">When it was made; trades created after it belong to the new curve.</param>
-    /// <param name="StartingBalance">The balance the new curve starts at.</param>
-    /// <param name="PreviousStartingBalance">The starting balance of the curve it ended.</param>
-    public sealed record EquityResetInfo(DateTime ResetAtUtc, double StartingBalance, double PreviousStartingBalance);
+    /// <summary>Money added to (more than 0) or withdrawn from (less than 0) an account.</summary>
+    public sealed record FundsEntry(int Id, DateOnly Date, double Amount);
 
-    /// <summary>An account's equity settings: the account amount (where the current curve starts) and its resets, oldest first.</summary>
-    public sealed record AccountEquitySettings(SampleSizeType Account, double Amount, IReadOnlyList<EquityResetInfo> Resets)
+    /// <summary>The amount an account starts with from a year on. Year 0: from the beginning.</summary>
+    public sealed record YearAmount(int Year, double Amount);
+
+    /// <summary>An account's equity settings: what it starts each year with, and the money added or withdrawn, oldest first.</summary>
+    public sealed record AccountEquitySettings(SampleSizeType Account, IReadOnlyList<YearAmount> Amounts, IReadOnlyList<FundsEntry> Funds)
     {
-        /// <summary>The account amount used while nothing was entered - what was once hard-coded.</summary>
+        /// <summary>The start amount used while nothing was entered - what was once hard-coded.</summary>
         public const double DefaultAmount = 2000;
 
-        public static AccountEquitySettings Default(SampleSizeType account) => new(account, DefaultAmount, []);
+        /// <summary>What the account starts the year with: the amount saved for it, or else for the last year before it.</summary>
+        public double AmountOf(int year) => Amounts.Where(a => a.Year <= year).MaxBy(a => a.Year)?.Amount ?? DefaultAmount;
+
+        public static AccountEquitySettings Default(SampleSizeType account) => new(account, [], []);
     }
+
+    /// <summary>The open year, for closing it.</summary>
+    /// <param name="TradeCount">Its trades, of every account. Without any it can't be closed.</param>
+    /// <param name="LastDay">Its last day if it is closed today: yesterday, or the day of its latest trade, deposit or withdrawal when that is later.</param>
+    /// <param name="Reopenable">The year closed last, while the open one has no trades yet; null otherwise.</param>
+    public sealed record OpenYear(int Year, int TradeCount, DateOnly LastDay, int? Reopenable);
 
     /// <summary>Defaults for what hasn't been set.</summary>
     public static class SettingsDefaults
@@ -49,13 +58,24 @@ namespace TradingTools.Blazor.Services.Settings
         /// <summary>The equity settings of one account; the default when nothing was saved yet.</summary>
         Task<AccountEquitySettings> GetAccountAsync(SampleSizeType account, CancellationToken cancellationToken = default);
 
-        /// <summary>Saves the account amount: the starting point of the account's current equity curve.</summary>
-        Task SaveAccountAmountAsync(SampleSizeType account, double amount, CancellationToken cancellationToken = default);
+        /// <summary>Which year a day belongs to, and which one is open.</summary>
+        Task<TradingYears> GetYearsAsync(CancellationToken cancellationToken = default);
 
-        /// <summary>
-        /// Starts a new equity curve for the account at <paramref name="amount"/>, counting from the next trade.
-        /// Nothing is deleted: the old curve is kept and still shown by "All history".
-        /// </summary>
-        Task ResetEquityAsync(SampleSizeType account, double amount, CancellationToken cancellationToken = default);
+        Task<OpenYear> GetOpenYearAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>Closes the open year, for every account: the next one opens, without trades. Nothing is deleted. Does nothing when the year isn't the open one (any more).</summary>
+        Task CloseYearAsync(int year, CancellationToken cancellationToken = default);
+
+        /// <summary>Takes the closing of the last closed year back, as long as the year after it has no trades.</summary>
+        Task ReopenYearAsync(int year, CancellationToken cancellationToken = default);
+
+        /// <summary>Saves what the account starts the year with, which must be the current one. The years before keep the amount they had.</summary>
+        Task SaveStartAmountAsync(SampleSizeType account, int year, double amount, CancellationToken cancellationToken = default);
+
+        /// <summary>Records money added to (more than 0) or withdrawn from (less than 0) the account on a day.</summary>
+        Task AddFundsAsync(SampleSizeType account, DateOnly date, double amount, CancellationToken cancellationToken = default);
+
+        /// <summary>Removes an entry that was wrong.</summary>
+        Task DeleteFundsAsync(int id, CancellationToken cancellationToken = default);
     }
 }

@@ -6,8 +6,8 @@
 
 <div class="app-content">
 
-    <TopBar Title="Dashboard" Subtitle="@($"{SelectionLabel} · {DateTime.Now.ToString("dddd, MMMM d", System.Globalization.CultureInfo.InvariantCulture)}")">
-        @* Strategy and instrument filter everything but the equity curve, which is always the whole account. *@
+    <TopBar Title="Dashboard">
+        @* Strategy and instrument filter everything but the equity curve, which is always the whole account. The year filters that too: every year starts at the account amount. *@
         <MudSelect T="string" Value="@(_strategy?.ToString() ?? All)" ValueChanged="OnStrategyChanged" Label="Strategy" Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined" Style="width:140px; flex:0 0 auto;">
             <MudSelectItem Value="@All">All</MudSelectItem>
             @foreach (var strategy in DashboardSelection.Strategies.OfType<Strategy>())
@@ -22,6 +22,10 @@
                 <MudSelectItem Value="@symbol">@symbol</MudSelectItem>
             }
         </MudSelect>
+        @if (!_loading)
+        {
+            <YearSelect Year="_year" YearChanged="OnYearChanged" Years="_years" />
+        }
         <AccountSwitch SelectedAccount="_account" SelectedAccountChanged="OnAccountChangedAsync" />
     </TopBar>
 
@@ -91,6 +95,10 @@
                     <div style="display:flex; align-items:flex-start; gap:14px;">
                         <div style="text-align:right; font-size:12px; color:var(--app-text-secondary); line-height:1.7;">
                             <div>Start <span class="app-mono">@DashboardFormat.Euro(_equityView.StartBalance)</span> · Net <span class="app-mono @DashboardFormat.ToneClass(_equityView.NetEuro)">@DashboardFormat.SignedEuro(_equityView.NetEuro)</span> (<span class="app-mono">@ReturnLabel(_equityView.NetEuro, _equityView.StartBalance)</span>)</div>
+                            @if (_equityView.Added > 0 || _equityView.Withdrawn > 0)
+                            {
+                                <div>Added <span class="app-mono">@DashboardFormat.Euro(_equityView.Added)</span> · Withdrawn <span class="app-mono">@DashboardFormat.Euro(_equityView.Withdrawn)</span></div>
+                            }
                             <div>Max drawdown <span class="app-mono app-loss">@DashboardFormat.Euro(_equityView.MaxDrawdown)</span></div>
                         </div>
                         @* A plain onclick (not @onclick): full screen is handled in the browser (wwwroot/js/fullscreen.js), no server round trip. *@
@@ -100,24 +108,8 @@
                         </button>
                     </div>
                 </div>
-                @* Which part of the history the curve shows. Reset curves are never deleted: "All history" always
-                   shows everything, with each reset marked. The date pickers are hidden in full screen (their
-                   calendars open outside the full-screen element). *@
+                @* The date pickers are hidden in full screen (their calendars open outside the full-screen element). *@
                 <div class="app-equity-controls">
-                    <div class="app-seg" role="group" aria-label="Equity curve history">
-                        <button type="button" aria-pressed="@(_scope == EquityScope.SinceLastReset ? "true" : "false")" @onclick="() => SelectScope(EquityScope.SinceLastReset)"
-                                title="@(_accountSettings.Resets.Count == 0 ? "No reset yet: the same as all history" : "From the last reset")">
-                            @(_accountSettings.Resets.Count == 0 ? "Whole curve" : "Since last reset")
-                        </button>
-                        <button type="button" aria-pressed="@(_scope == EquityScope.AllHistory ? "true" : "false")" @onclick="() => SelectScope(EquityScope.AllHistory)"
-                                title="Everything that went down, with each reset marked">
-                            All history
-                        </button>
-                    </div>
-                    @if (_accountSettings.Resets.Count > 0)
-                    {
-                        <span class="app-equity-note">@_accountSettings.Resets.Count reset@(_accountSettings.Resets.Count == 1 ? "" : "s") · last on @DashboardFormat.ShortDate(DateOnly.FromDateTime(_accountSettings.Resets[^1].ResetAtUtc))</span>
-                    }
                     <div class="app-equity-range">
                         <div style="width:150px;">
                             <MudDatePicker Culture="AppCulture.DatePicker" @bind-Date="_equityFrom" @bind-Date:after="BuildEquity" Label="From" MaxDate="_equityTo" Clearable="true" Editable="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
@@ -129,7 +121,7 @@
                 </div>
                 <EquityChart Points="_equityView.Points" StartBalance="_equityView.StartBalance" />
                 <div style="font-size:11.5px; color:var(--app-text-secondary); margin-top:8px;">
-                    Each trade: points &times; volume = euro won or lost, add-ons included (each with its own volume).
+                    Each trade: points &times; volume = euro won or lost, add-ons included (each with its own volume). Money added or withdrawn is entered on the <a href="settings">Settings</a> page and isn't a win or a loss.
                     @if (_accountTradesWithoutResult > 0)
                     {
                         <span>@_accountTradesWithoutResult trade(s) without points or volume recorded are left out of the money figures.</span>
