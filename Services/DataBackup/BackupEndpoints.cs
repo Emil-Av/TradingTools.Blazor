@@ -7,10 +7,10 @@ using TradingTools.Blazor.Services.Validation;
 namespace TradingTools.Blazor.Services.DataBackup
 {
     /// <summary>
-    /// Export / import endpoints used by the Backup page. Plain HTTP endpoints rather than Blazor
+    /// Database export / import endpoints used by the Backup page. Plain HTTP endpoints rather than Blazor
     /// events: downloads and multi-hundred-MB uploads go straight through the browser, not over the
-    /// SignalR circuit. All of them require a signed-in user; the imports are antiforgery-protected
-    /// form posts (the Backup page renders the token).
+    /// SignalR circuit. Both require a signed-in user; the import is an antiforgery-protected
+    /// form post (the Backup page renders the token).
     /// </summary>
     public static class BackupEndpoints
     {
@@ -24,13 +24,8 @@ namespace TradingTools.Blazor.Services.DataBackup
             var group = app.MapGroup(PagePath).RequireAuthorization();
 
             group.MapGet("/export/database", ExportDatabase);
-            group.MapGet("/export/screenshots", ExportScreenshots);
 
             group.MapPost("/import/database", ImportDatabase)
-                .WithMetadata(new DisableRequestSizeLimitAttribute())
-                .WithFormOptions(multipartBodyLengthLimit: MaxUploadBytes);
-
-            group.MapPost("/import/screenshots", ImportScreenshots)
                 .WithMetadata(new DisableRequestSizeLimitAttribute())
                 .WithFormOptions(multipartBodyLengthLimit: MaxUploadBytes);
         }
@@ -49,22 +44,6 @@ namespace TradingTools.Blazor.Services.DataBackup
             }
 
             return Results.File(OpenAndDeleteOnClose(file), "application/octet-stream", $"tradingtools-db-{Stamp(time)}.dump");
-        }
-
-        private static IResult ExportScreenshots(IWebHostEnvironment environment, TimeProvider time)
-        {
-            string file = TempFile(".zip");
-            try
-            {
-                ScreenshotArchive.CreateZip(ScreenshotStorage.GetRoot(environment.WebRootPath), file);
-            }
-            catch (Exception ex)
-            {
-                TryDelete(file);
-                return BackToPage(error: $"Screenshots export failed: {ex.Message}");
-            }
-
-            return Results.File(OpenAndDeleteOnClose(file), "application/zip", $"tradingtools-screenshots-{Stamp(time)}.zip");
         }
 
         private static async Task<IResult> ImportDatabase(
@@ -114,7 +93,7 @@ namespace TradingTools.Blazor.Services.DataBackup
             validation.RequestValidation();
 
             // A dump from before the screenshots moved into the database has only their paths: the files are read from
-            // the Screenshots folder now (import that folder's zip first). A newer dump has the screenshots in it.
+            // the old Screenshots folder, which is still on the server. A newer dump has the screenshots in it.
             string screenshots;
             try
             {
@@ -129,28 +108,6 @@ namespace TradingTools.Blazor.Services.DataBackup
             }
 
             return BackToPage(message: $"Database imported from {Path.GetFileName(file.FileName)}.{screenshots}");
-        }
-
-        private static IResult ImportScreenshots(IFormFile? file, IWebHostEnvironment environment)
-        {
-            if (file is null || file.Length == 0) return BackToPage(error: "Choose a .zip file of screenshots to import.");
-
-            try
-            {
-                using var stream = file.OpenReadStream();
-                var result = ScreenshotArchive.ImportZip(stream, ScreenshotStorage.GetRoot(environment.WebRootPath));
-
-                string skipped = result.EntriesSkipped > 0 ? $" {result.EntriesSkipped} unsafe or empty entr{(result.EntriesSkipped == 1 ? "y was" : "ies were")} skipped." : "";
-                return BackToPage(message: $"Imported {result.FilesWritten} screenshot file(s) from {Path.GetFileName(file.FileName)}.{skipped}");
-            }
-            catch (InvalidDataException)
-            {
-                return BackToPage(error: $"{Path.GetFileName(file.FileName)} is not a valid .zip file.");
-            }
-            catch (Exception ex)
-            {
-                return BackToPage(error: $"Screenshots import failed: {ex.Message}");
-            }
         }
 
         private static IResult BackToPage(string? message = null, string? error = null)

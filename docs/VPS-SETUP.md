@@ -2,7 +2,7 @@
 
 The **Backup** page (`/backup`) exports and imports the database with the PostgreSQL client tools
 (`pg_dump`, `pg_restore`, `psql`). The app runs them as separate programs, so they must be installed
-on the server that runs the app. Screenshot export/import needs nothing extra.
+on the server that runs the app. The screenshots are in the database, so one dump holds everything.
 
 Locally (Windows) nothing needs installing: the app finds the tools of the PostgreSQL server that's
 already installed (`C:\Program Files\PostgreSQL\18\bin`).
@@ -60,12 +60,12 @@ or as an environment variable of the service: `Backup__PostgresBinPath=/usr/lib/
 
 ## 3. Allow large uploads through the reverse proxy
 
-The app itself has no upload limit on the import endpoints, but **nginx allows only 1 MB per request
-by default**, and the screenshots zip is hundreds of MB. In the `server` block that proxies to the app:
+The app itself has no upload limit on the import, but **nginx allows only 1 MB per request
+by default**, and a database dump is hundreds of MB (the screenshots are in it). In the `server` block that proxies to the app:
 
 ```nginx
 location /backup/ {
-    client_max_body_size 2G;        # larger than your biggest screenshots zip
+    client_max_body_size 2G;        # larger than your database dump
     proxy_request_buffering off;    # stream the upload to the app instead of buffering it on disk first
     proxy_read_timeout 600s;        # a large import can take a few minutes
     proxy_send_timeout 600s;
